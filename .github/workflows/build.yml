@@ -31,7 +31,7 @@ jobs:
       - shell: bash
         run: |
           echo "SDK=$(grep "SDK version" $TBUILD/tdesktop/docs/building-win.md | sed -r 's/.*\*\*(.*)\*\* SDK version.*/\1/')" >> $GITHUB_ENV
-          echo "KEY=$(sha256sum $TBUILD/tdesktop/Telegram/build/prepare/prepare.py | cut -c1-16)" >> $GITHUB_ENV
+          echo "KEY=$(sha256sum < $TBUILD/tdesktop/Telegram/build/prepare/prepare.py | cut -c1-16)" >> $GITHUB_ENV
           python own/sand/apply.py $TBUILD/tdesktop
       - uses: Eden-CI/msvc-dev-cmd@master
         with: { arch: x64, sdk: "${{ env.SDK }}", toolset: '14.44' }
