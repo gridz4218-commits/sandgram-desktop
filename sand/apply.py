@@ -1,0 +1,92 @@
+"""Turns a Telegram Desktop checkout into Sandgram. Run: python apply.py <tdesktop folder>"""
+import os, re, shutil, sys
+
+import theme
+
+here = os.path.dirname(os.path.abspath(__file__))
+root = os.path.join(sys.argv[1], 'Telegram')
+src = os.path.join(root, 'SourceFiles')
+
+def edit(path, *pairs):
+    with open(path, encoding='utf-8', newline='') as f:
+        text = f.read()
+    crlf = '\r\n' in text
+    text = text.replace('\r\n', '\n')
+    for old, new in pairs:
+        if text.count(old) < 1:
+            sys.exit(f'Not found in {path}: {old[:70]!r}')
+        text = text.replace(old, new, 1)
+    with open(path, 'w', encoding='utf-8', newline='') as f:
+        f.write(text.replace('\n', '\r\n') if crlf else text)
+
+S = lambda name: os.path.join(src, *name.split('/'))
+for name in ('sand.cpp', 'sand.h'):
+    shutil.copy(os.path.join(here, name), S('ui/effects/' + name))
+edit(os.path.join(root, 'CMakeLists.txt'),
+    ('    ui/effects/thanos_effect.cpp\n', '    ui/effects/sand.cpp\n    ui/effects/sand.h\n    ui/effects/thanos_effect.cpp\n'))
+
+edit(S('core/version.h'),
+    ('{53F49750-6209-4FBF-9CA8-7A333C87D1ED}', '{6B0D1E52-3C7A-4F0E-9A41-5A4E44475241}'),
+    ('AppName = "Telegram Desktop"_cs', 'AppName = "Sandgram"_cs'),
+    ('AppFile = "Telegram"_cs', 'AppFile = "Sandgram"_cs'))
+edit(S('window/main_window.cpp'), ('u"Telegram"_q : user', 'u"Sandgram"_q : user'))
+edit(S('window/window_main_menu.cpp'), ('u"Telegram Desktop"_q', 'u"Sandgram"_q'))
+
+edit(S('core/application.cpp'),
+    ('#include "core/application.h"\n', '#include "core/application.h"\n\n#include "ui/effects/sand.h"\n'),
+    ('	Ui::StartCachedCorners();\n', '	Ui::StartCachedCorners();\n	Ui::Sand::Start();\n'))
+
+edit(S('window/section_widget.cpp'),
+    ('#include "ui/chat/chat_theme.h"\n', '#include "ui/chat/chat_theme.h"\n#include "ui/effects/sand.h"\n'),
+    ('''	PaintBackground(
+		theme,
+		widget,
+		controller->content()->height(),
+''', '''	if (!theme->background().giftId) {
+		const auto fromy = controller->content()->backgroundFromY();
+		const auto peer = controller->activeChatCurrent().peer();
+		auto p = QPainter(widget);
+		p.translate(0, fromy);
+		Ui::Sand::PaintBackground(
+			p,
+			widget,
+			QSize(widget->width(), controller->content()->height()),
+			clip.translated(0, -fromy),
+			peer ? quint64(peer->id.value) : 0);
+		return;
+	}
+	PaintBackground(
+		theme,
+		widget,
+		controller->content()->height(),
+'''))
+
+path = S('history/history_widget.cpp')
+edit(path,
+    ('#include "history/history_widget.h"\n', '#include "history/history_widget.h"\n\n#include "ui/effects/sand.h"\n'),
+    ('''void HistoryWidget::send(Api::SendOptions options, bool withAiStyle) {
+''', '''void HistoryWidget::send(Api::SendOptions options, bool withAiStyle) {
+	Ui::Sand::Pulse(this);
+'''))
+
+palette = os.path.join(root, 'lib_ui', 'ui', 'colors.palette')
+themes = os.path.join(root, 'Resources')
+with open(palette, encoding='utf-8', newline='') as f:
+    text = f.read()
+with open(os.path.join(themes, 'night.tdesktop-theme'), 'rb') as f:
+    colors = theme.build(text, f.read())
+used = set()
+def replace(m):
+    name = m.group(2)
+    if name not in colors:
+        return m.group(0)
+    used.add(name)
+    return f'{m.group(1)}{name}: {colors[name]};'
+text = re.sub(r'(?m)^([ \t]*)(\w+)[ \t]*:[ \t]*[^;\n]+;', replace, text)
+with open(palette, 'w', encoding='utf-8', newline='') as f:
+    f.write(text)
+scheme = '// Sandgram\n' + ''.join(f'{k}: {v};\n' for k, v in colors.items())
+for name in ('night', 'day-blue'):
+    with open(os.path.join(themes, name + '.tdesktop-theme'), 'w', encoding='utf-8', newline='\n') as f:
+        f.write(scheme)
+print('Sandgram applied, colors:', len(used), 'of', len(colors))
