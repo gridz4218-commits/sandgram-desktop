@@ -1,0 +1,101 @@
+"""Black and white palette: the original night theme without colour, plus the exceptions below."""
+import io, re, zipfile
+
+EXCEPTIONS = """
+111112 windowBg lightButtonBg msgFileOutBg msgFileOutBgSelected
+f4f4f6 windowFg historyTextInFg
+1c1c1e windowBgOver
+29292c windowBgRipple
+8e8e94 windowSubTextFg titleFgActive dialogsUnreadBgMutedActive msgInDateFg msgWaveformInInactiveSelected
+  msgWaveformOutInactiveSelected
+a2a2a8 windowSubTextFgOver titleButtonFgActive titleButtonCloseFgActive
+ffffff windowBoldFg windowBoldFgOver windowActiveTextFg activeLineFg lightButtonFg attentionButtonFgOver
+  dialogsNameFgActive dialogsTextFgServiceActive dialogsVerifiedIconBgActive dialogsSentIconFgActive
+  dialogsUnreadBgActive dialogsOnlineBadgeFg dialogsOnlineBadgeFgActive dialogsSentIconFg historyLinkInFg
+  historyIconFgInverted historyUnreadBarFg historyPeerUserpicFg msgInServiceFg msgInServiceFgSelected
+  msgServiceFg msgInReplyBarColor msgFileInBgOver msgFileInBgSelected historyFileOutIconFg
+  historyFileOutIconFgSelected historyFileThumbIconFg historyFileThumbIconFgSelected msgWaveformInActive
+  msgWaveformInActiveSelected historySendIconFg historySendIconFgOver historyReplyIconFg youtubePlayIconFg
+  trayCounterBg settingsIconFg imageBgTransparent mediaviewMenuFg
+f1f1f3 windowBgActive activeButtonBg titleButtonCloseBgOver titleButtonCloseBgActiveOver dialogsUnreadBg
+  dialogsVerifiedIconBg msgOutBg msgFileInBg
+000000 windowFgActive activeButtonFg activeButtonFgOver titleBg titleBgActive titleButtonCloseFgOver
+  titleButtonCloseFgActiveOver dialogsVerifiedIconFgActive dialogsUnreadFgActive dialogsUnreadFg
+  dialogsVerifiedIconFg introCoverTopBg historyTextOutFg historyTextOutFgSelected historyLinkOutFg
+  historyLinkOutFgSelected historyFileNameOutFg historyFileNameOutFgSelected historyOutIconFg
+  historyOutIconFgSelected historyCallArrowOutFg historyCallArrowOutFgSelected msgOutServiceFg
+  msgOutServiceFgSelected msgOutReplyBarColor msgOutReplyBarSelColor msgFileThumbLinkOutFg
+  msgFileThumbLinkOutFgSelected historyFileInIconFg historyFileInIconFgSelected msgWaveformOutActive
+  msgWaveformOutActiveSelected trayCounterFg overviewCheckFgActive profileVerifiedCheckFg
+dededf activeButtonBgOver
+c6c6ca activeButtonBgRipple
+55555a activeButtonSecondaryFg
+1f1f21 lightButtonBgOver
+2d2d30 lightButtonBgRipple
+c8c8ce attentionButtonFg dialogsDraftFg callArrowMissedFg
+232326 attentionButtonBgOver
+303034 attentionButtonBgRipple
+0b0b0c dialogsBg historyComposeAreaBg topBarBg
+171719 dialogsBgOver
+2c2c30 dialogsBgActive
+c4c4ca dialogsDateFgActive msgInDateFgSelected historyPeer5NameFg
+d6d6da dialogsTextFgActive dialogsDraftFgActive msgInMonoFg
+5b5b60 dialogsUnreadBgMuted msgWaveformInInactive
+3a3a3f dialogsRippleBgActive historyPeer1UserpicBg historyPeer2UserpicBg historyPeer3UserpicBg
+  historyPeer4UserpicBg historyPeer5UserpicBg historyPeer6UserpicBg historyPeer7UserpicBg historyPeer8UserpicBg
+141416 introCoverBottomBg
+3a3a3e introCoverIconsFg msgOutDateFgSelected mediaOutFgSelected
+ffffff40 introCoverPlaneTrace msgSelectOverlay historyScrollBarBg
+77777c historySendingOutIconFg
+1c1c1ecc historyUnreadBarBg msgServiceBg
+18181a msgInBg
+34343a msgInBgSelected
+c2c2c8 msgOutBgSelected
+ffffff50 msgStickerOverlay
+00000000 msgInShadow msgOutShadow msgInShadowSelected msgOutShadowSelected
+66666b msgOutDateFg mediaOutFg
+3a3a3fcc msgServiceBgSelected
+2b2b2e msgOutMonoFg
+a9a9af msgWaveformOutInactive
+0f0f10 historyPinnedBg historyReplyBg historyComposeButtonBg
+ffffff30 botKbInlinePrimaryBg
+000000b0 youtubePlayIconBg
+ffffff70 historyScrollBarBgOver
+ffffff10 historyScrollBg
+ffffff18 historyScrollBgOver
+e8e8eb historyPeer1NameFg
+1f1f22 historyPeer1UserpicBg2 historyPeer2UserpicBg2 historyPeer3UserpicBg2 historyPeer4UserpicBg2
+  historyPeer5UserpicBg2 historyPeer6UserpicBg2 historyPeer7UserpicBg2 historyPeer8UserpicBg2
+cfcfd4 historyPeer2NameFg
+b9b9bf historyPeer3NameFg
+f5f5f7 historyPeer4NameFg
+dadadf historyPeer6NameFg
+aeaeb5 historyPeer7NameFg
+d2d2d7 historyPeer8NameFg
+"""
+
+def gray(value):
+    r, g, b = (int(value[i:i + 2], 16) for i in (1, 3, 5))
+    y = round(.3 * r + .59 * g + .11 * b)
+    return f'#{y:02x}{y:02x}{y:02x}{value[7:]}'
+
+def build(palette, night):
+    clean = lambda text: re.sub(r'//.*', '', text)
+    base = dict(re.findall(r'(?m)^\s*(\w+)\s*:\s*([^;|]+)', clean(palette)))
+    scheme = zipfile.ZipFile(io.BytesIO(night)).read('colors.tdesktop-theme').decode()
+    dark = dict(re.findall(r'(?m)^\s*(\w+)\s*:\s*([^;]+);', clean(scheme)))
+    result = {}
+    for name, value in base.items():
+        value = dark.get(name, value).split('|')[0].strip()
+        result[name] = gray(value) if value.startswith('#') else value
+    color = ''
+    for word in EXCEPTIONS.split():
+        if re.fullmatch(r'[0-9a-f]{6}([0-9a-f]{2})?', word):
+            color = gray('#' + word)
+        elif word in result:
+            result[word] = color
+    def resolve(name):
+        while not result[name].startswith('#'):
+            name = result[name]
+        return result[name]
+    return {name: resolve(name) for name in result}
