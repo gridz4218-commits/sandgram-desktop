@@ -1,0 +1,64 @@
+name: Sandgram for Windows
+on:
+  workflow_dispatch:
+  workflow_run: { workflows: [Libraries], types: [completed] }
+permissions: { contents: read }
+jobs:
+  build:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: windows-latest
+    timeout-minutes: 355
+    env: { TD_COMMIT: ee5819bf3913f9e61cb4135c07bb37f58798711e, API_ID: "${{ secrets.TG_API_ID }}", API_HASH: "${{ secrets.TG_API_HASH }}" }
+    defaults: { run: { shell: cmd } }
+    steps:
+      - shell: pwsh
+        run: |
+          Remove-Item "C:\Android\android-sdk","C:\Program Files\dotnet","C:\Miniconda","C:\msys64","C:\ghcup","C:\cabal","C:\Program Files\LLVM","C:\vcpkg","C:\selenium","C:\Program Files\R","C:\rtools*" -Recurse -Force -ErrorAction SilentlyContinue
+          exit 0
+      - run: |
+          mkdir %userprofile%\TBuild\Libraries
+          mklink /d %GITHUB_WORKSPACE%\TBuild %userprofile%\TBuild
+          echo TBUILD=%GITHUB_WORKSPACE%\TBuild>>%GITHUB_ENV%
+          echo LibrariesPath=%GITHUB_WORKSPACE%\TBuild\Libraries\win64>>%GITHUB_ENV%
+      - uses: actions/checkout@v7
+        with: { path: own }
+      - uses: actions/checkout@v7
+        with:
+          repository: telegramdesktop/tdesktop
+          ref: ${{ env.TD_COMMIT }}
+          submodules: recursive
+          path: ${{ env.TBUILD }}\tdesktop
+      - shell: bash
+        run: |
+          echo "SDK=$(grep "SDK version" $TBUILD/tdesktop/docs/building-win.md | sed -r 's/.*\*\*(.*)\*\* SDK version.*/\1/')" >> $GITHUB_ENV
+          echo "KEY=$(sha256sum $TBUILD/tdesktop/Telegram/build/prepare/prepare.py | cut -c1-16)" >> $GITHUB_ENV
+          python own/sand/apply.py $TBUILD/tdesktop
+      - uses: Eden-CI/msvc-dev-cmd@master
+        with: { arch: x64, sdk: "${{ env.SDK }}", toolset: '14.44' }
+      - uses: actions/cache/restore@v6
+        with:
+          path: ${{ env.TBUILD }}\ThirdParty
+          key: tp-${{ env.KEY }}-x
+          restore-keys: tp-${{ env.KEY }}-
+          fail-on-cache-miss: true
+      - uses: actions/cache/restore@v6
+        with:
+          path: ${{ env.LibrariesPath }}
+          key: libs-${{ env.KEY }}-x
+          restore-keys: libs-${{ env.KEY }}-
+          fail-on-cache-miss: true
+      - name: Build
+        run: |
+          set API=-D TDESKTOP_API_TEST=ON
+          if not "%API_ID%"=="" set API=-D TDESKTOP_API_ID=%API_ID% -D TDESKTOP_API_HASH=%API_HASH%
+          cd %TBUILD%\tdesktop\Telegram
+          call configure.bat x64 %API% -D CMAKE_CONFIGURATION_TYPES=Release -D CMAKE_COMPILE_WARNING_AS_ERROR=OFF || exit /b 1
+          cmake --build ..\out --config Release --target Telegram --parallel
+      - name: Collect
+        shell: bash
+        run: |
+          mkdir Sandgram && cp $TBUILD/tdesktop/out/Release/Telegram.exe Sandgram/Sandgram.exe
+          cp -r own/sand Sandgram/source
+          find $TBUILD/tdesktop/out/Release -name '*.dll' -exec cp --parents {} Sandgram/ \; || true
+      - uses: actions/upload-artifact@v7
+        with: { name: Sandgram-Windows, path: Sandgram, retention-days: 14 }
