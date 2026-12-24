@@ -1,0 +1,19 @@
+name: Libraries
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/libs.yml']
+concurrency: libs
+permissions: { contents: read }
+jobs:
+  part1:
+    uses: ./.github/workflows/chunk.yml
+    with: { n: '1' }
+  part2:
+    needs: part1
+    uses: ./.github/workflows/chunk.yml
+    with: { n: '2' }
+  part3:
+    needs: part2
+    uses: ./.github/workflows/chunk.yml
+    with: { n: '3', last: true }
