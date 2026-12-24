@@ -11,6 +11,12 @@ jobs:
     env: { TD_COMMIT: ee5819bf3913f9e61cb4135c07bb37f58798711e, API_ID: "${{ secrets.TG_API_ID }}", API_HASH: "${{ secrets.TG_API_HASH }}" }
     defaults: { run: { shell: cmd } }
     steps:
+      - name: Check keys
+        shell: bash
+        run: |
+          if [ -z "$API_ID$API_HASH" ]; then echo "test keys"; exit 0; fi
+          [[ "$API_ID" =~ ^[0-9]{3,12}$ ]] || { echo "::error::TG_API_ID must be digits only"; exit 1; }
+          [[ "$API_HASH" =~ ^[0-9a-f]{32}$ ]] || { echo "::error::TG_API_HASH must be 32 hex characters"; exit 1; }
       - shell: pwsh
         run: |
           Remove-Item "C:\Android\android-sdk","C:\Program Files\dotnet","C:\Miniconda","C:\msys64","C:\ghcup","C:\cabal","C:\Program Files\LLVM","C:\vcpkg","C:\selenium","C:\Program Files\R","C:\rtools*" -Recurse -Force -ErrorAction SilentlyContinue
