@@ -38,13 +38,12 @@ if (-not $p.HasExited) {
   $w = [Math]::Min(1000, $screen.Width); $h = [Math]::Min(700, $screen.Height - 40)
   [void][W]::MoveWindow($p.MainWindowHandle, 0, 0, $w, $h, $true)
   [void][W]::SetForegroundWindow($p.MainWindowHandle)
+  Start-Sleep -Milliseconds 300; Shot 'first'
   Start-Sleep 4; Shot 'start'
-  Start-Sleep 3; Shot 'start_later'
-  foreach ($y in 0.72, 0.76, 0.80) {
-    [void][W]::SetCursorPos([int]($w / 2), [int]($h * $y)); Start-Sleep -Milliseconds 300
-    [W]::mouse_event(2, 0, 0, 0, 0); [W]::mouse_event(4, 0, 0, 0, 0); Start-Sleep 3
-    Shot ('click_' + [int]($y * 100))
-  }
+  [void][W]::SetCursorPos([int]($w / 2), [int]($h * 0.674)); Start-Sleep 1; Shot 'hover'
+  [W]::mouse_event(2, 0, 0, 0, 0); [W]::mouse_event(4, 0, 0, 0, 0)
+  Start-Sleep -Milliseconds 250; Shot 'press'
+  Start-Sleep 8; Shot 'login'
   $p.Refresh(); "alive: $(-not $p.HasExited), $([int]($p.WorkingSet64 / 1MB)) MB, processor $([int]$p.TotalProcessorTime.TotalSeconds) s"
 }
 Get-ChildItem "$env:RUNNER_TEMP\sgdata" -Filter *.txt | ForEach-Object { "--- $($_.Name)"; Get-Content $_.FullName -Tail 40 }
