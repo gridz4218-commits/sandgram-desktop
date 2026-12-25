@@ -348,8 +348,9 @@ void Render(Scene &scene, QSize size, qreal ratio) {
 		if (usePointer) {
 			const auto dx = drawX - pxMouse;
 			const auto dy = drawY - pyMouse;
-			const auto dist = std::hypot(dx, dy);
-			if (dist > 0.5f && dist < mouseRadius) {
+			const auto squared = dx * dx + dy * dy;
+			if (squared > 0.25f && squared < mouseRadius * mouseRadius) {
+				const auto dist = std::sqrt(squared);
 				const auto k = 1.f - dist / mouseRadius;
 				const auto push = k * k * 28.f * float(ratio);
 				drawX += (dx / dist) * push;
@@ -369,9 +370,10 @@ void Render(Scene &scene, QSize size, qreal ratio) {
 			}
 		}
 	}
-	if (std::abs(scene.scrollOffset) > 0.002f) {
+	if (scrollShift != 0.f) {
 		scene.scrollOffset *= 0.86f;
-	} else {
+	}
+	if (!interactive || std::abs(scene.scrollOffset) <= 0.003f) {
 		scene.scrollOffset = 0.f;
 	}
 	scene.cache.setDevicePixelRatio(ratio);
@@ -556,15 +558,19 @@ public:
 
 protected:
 	bool eventFilter(QObject *object, QEvent *e) override {
+		const auto type = e->type();
+		if (type != QEvent::MouseMove && type != QEvent::Wheel
+			&& type != QEvent::MouseButtonPress && type != QEvent::KeyPress) {
+			return false;
+		}
 		if (!Enabled()) {
 			return false;
 		}
-		const auto type = e->type();
 		if (type == QEvent::MouseButtonPress) {
 			pressed(object, static_cast<QMouseEvent*>(e));
 		} else if (type == QEvent::MouseMove) {
 			if (InteractiveSand()) {
-				moved(static_cast<QMouseEvent*>(e));
+				moved(object, static_cast<QMouseEvent*>(e));
 			}
 		} else if (type == QEvent::Wheel) {
 			if (InteractiveSand()) {
@@ -606,16 +612,51 @@ private:
 			small);
 	}
 
-	void moved(QMouseEvent *e) {
+	// Qt propagates ignored input up the parent chain. Only the original
+	// hit widget can drive the nearest visible sand surface.
+	QWidget *hitReceiver(QObject *object, QPoint global) {
+		const auto receiver = qobject_cast<QWidget*>(object);
+		if (!receiver || !receiver->isVisible() || Scenes().empty()) {
+			return nullptr;
+		}
+		const auto window = receiver->window();
+		const auto point = window->mapFromGlobal(global);
+		if (!window->rect().contains(point)) {
+			return nullptr;
+		}
+		const auto hit = window->childAt(point);
+		if ((hit ? hit : window) != receiver) {
+			return nullptr;
+		}
+		return receiver;
+	}
+
+	Scene *targetScene(QWidget *receiver) {
+		for (auto widget = receiver; widget; widget = widget->parentWidget()) {
+			for (const auto &scene : Scenes()) {
+				if (scene->widget == widget) {
+					return scene.get();
+				}
+			}
+			if (widget->isWindow()) {
+				break;
+			}
+		}
+		return nullptr;
+	}
+
+	void moved(QObject *object, QMouseEvent *e) {
 		const auto globalPos = e->globalPosition().toPoint();
-		auto &list = Scenes();
-		for (const auto &scene : list) {
+		const auto receiver = hitReceiver(object, globalPos);
+		if (!receiver) {
+			return;
+		}
+		const auto target = targetScene(receiver);
+		for (const auto &scene : Scenes()) {
 			if (!scene->widget || !scene->widget->isVisible()) {
 				continue;
 			}
-			const auto local = QPointF(scene->widget->mapFromGlobal(globalPos));
-			const auto inside = scene->widget->rect().contains(local.toPoint());
-			if (!inside) {
+			if (scene.get() != target) {
 				if (scene->hasPointer) {
 					scene->hasPointer = false;
 					scene->dirty = true;
@@ -623,6 +664,7 @@ private:
 				}
 				continue;
 			}
+			const auto local = QPointF(scene->widget->mapFromGlobal(globalPos));
 			if (!scene->hasPointer
 				|| std::hypot(
 					local.x() - scene->pointer.x(),
@@ -649,35 +691,27 @@ private:
 	}
 
 	void scrolled(QObject *object, QWheelEvent *e) {
-		const auto widget = qobject_cast<QWidget*>(object);
-		if (!widget) {
+		const auto dy = float(e->angleDelta().y());
+		if (std::abs(dy) < 1.f) {
 			return;
 		}
-		const auto window = widget->window();
-		const auto dy = float(e->angleDelta().y());
-		if (!window || std::abs(dy) < 1.f) {
+		const auto scene = targetScene(hitReceiver(object, e->globalPosition().toPoint()));
+		if (!scene) {
 			return;
 		}
 		const auto kick = std::clamp(dy / 1200.f, -0.14f, 0.14f);
-		for (const auto &scene : Scenes()) {
-			if (!scene->widget
-				|| !scene->widget->isVisible()
-				|| scene->widget->window() != window) {
-				continue;
-			}
-			scene->scrollOffset = std::clamp(
-				scene->scrollOffset + kick,
-				-0.35f,
-				0.35f);
-			scene->dirty = true;
-			if (!scene->scheduled) {
-				scene->scheduled = true;
-				QWidget *w = scene->widget;
-				QTimer::singleShot(scene->interval, w, [w] {
-					SceneFor(w).scheduled = false;
-					w->update();
-				});
-			}
+		scene->scrollOffset = std::clamp(
+			scene->scrollOffset + kick,
+			-0.35f,
+			0.35f);
+		scene->dirty = true;
+		if (!scene->scheduled) {
+			scene->scheduled = true;
+			QWidget *w = scene->widget;
+			QTimer::singleShot(scene->interval, w, [w] {
+				SceneFor(w).scheduled = false;
+				w->update();
+			});
 		}
 	}
 
@@ -755,7 +789,7 @@ void PaintBackground(
 	const auto ratio = widget->devicePixelRatioF();
 	const auto moving = (Progress(scene.morph, kMorphMs) < 1.f)
 		|| (Progress(scene.wave, kWaveMs) < 1.f)
-		|| (std::abs(scene.scrollOffset) > 0.003f);
+		|| (scene.scrollOffset != 0.f);
 	if (moving
 		|| scene.dirty
 		|| scene.size != fill

@@ -224,88 +224,125 @@ edit(S('dialogs/dialogs_inner_widget.cpp'),
      '\t});\n\n'
      '\t_controller->activeChatChanges(\n'))
 
-# --- Sandgram: Settings panel inside Telegram Settings ---
+# Keep navigation, search previews and back handling in the native settings stack.
+edit(os.path.join(root, 'Resources', 'langs', 'lang.strings'),
+    ('"lng_settings_advanced" = "Advanced";',
+     '"lng_settings_advanced" = "Advanced";\n"lng_settings_sandgram" = "Sandgram";'))
+
+section = r"""
+class SandgramSection final : public Section<SandgramSection> {
+public:
+	SandgramSection(QWidget *parent, not_null<Window::SessionController*> controller);
+
+	rpl::producer<QString> title() override {
+		return tr::lng_settings_sandgram();
+	}
+};
+
+void BuildSandgram(SectionBuilder &builder) {
+	builder.addSkip();
+	const auto lines = builder.addButton({
+		.id = u"sandgram/chat-list-view"_q,
+		.title = rpl::single(u"Три строки в списке чатов"_q),
+		.icon = { &st::menuIconChatBubble },
+		.toggled = rpl::single(Ui::Sand::ThreeLineChatList()),
+		.keywords = { u"sandgram"_q, u"chat list"_q, u"lines"_q },
+	});
+	if (lines) {
+		lines->toggledValue() | rpl::on_next([](bool on) {
+			Ui::Sand::SetThreeLineChatList(on);
+		}, lines->lifetime());
+	}
+	builder.addSkip();
+	builder.addDivider();
+	builder.addSkip();
+	builder.addSubsectionTitle(rpl::single(u"Песчаный фон"_q));
+	const auto form = std::make_shared<rpl::variable<int>>(Ui::Sand::ForcedForm());
+	builder.addButton({
+		.id = u"sandgram/sand-form"_q,
+		.title = rpl::single(u"Фигура"_q),
+		.icon = { &st::menuIconPalette },
+		.label = form->value() | rpl::map([](int value) {
+			return Ui::Sand::FormName(value);
+		}),
+		.onClick = [=] {
+			const auto next = Ui::Sand::ForcedForm() + 1;
+			Ui::Sand::SetForcedForm(next < Ui::Sand::FormCount() ? next : -1);
+			*form = Ui::Sand::ForcedForm();
+		},
+		.keywords = { u"sandgram"_q, u"sand"_q, u"background"_q, u"фон"_q },
+	});
+	const auto motion = builder.addButton({
+		.id = u"sandgram/interactive-sand"_q,
+		.title = rpl::single(u"Реакция на мышь и прокрутку"_q),
+		.icon = { &st::menuIconManage },
+		.toggled = rpl::single(Ui::Sand::InteractiveSand()),
+		.keywords = { u"sandgram"_q, u"mouse"_q, u"scroll"_q },
+	});
+	if (motion) {
+		motion->toggledValue() | rpl::on_next([](bool on) {
+			Ui::Sand::SetInteractiveSand(on);
+		}, motion->lifetime());
+	}
+	const auto sparks = builder.addButton({
+		.id = u"sandgram/typing-sparks"_q,
+		.title = rpl::single(u"Искры при наборе текста"_q),
+		.icon = { &st::menuIconEdit },
+		.toggled = rpl::single(Ui::Sand::TypingSparks()),
+		.keywords = { u"sandgram"_q, u"typing"_q, u"sparks"_q },
+	});
+	if (sparks) {
+		sparks->toggledValue() | rpl::on_next([](bool on) {
+			Ui::Sand::SetTypingSparks(on);
+		}, sparks->lifetime());
+	}
+	builder.addDividerText(rpl::single(
+		u"Нажмите «Фигура», чтобы сменить рисунок. В режиме «Авто» он зависит от чата."_q));
+}
+
+const auto kSandgramMeta = BuildHelper({
+	.id = SandgramSection::Id(),
+	.parentId = MainId(),
+	.title = &tr::lng_settings_sandgram,
+	.icon = &st::menuIconPalette,
+}, BuildSandgram);
+
+SandgramSection::SandgramSection(
+	QWidget *parent,
+	not_null<Window::SessionController*> controller)
+: Section(parent, controller) {
+	const auto content = Ui::CreateChild<Ui::VerticalLayout>(this);
+	build(content, kSandgramMeta.build);
+	Ui::ResizeFitChild(this, content);
+}
+
+"""
+anchor = 'void BuildSectionButtons(SectionBuilder &builder) {'
+calls = '\tbuilder.addSectionButton({\n\t\t.title = tr::lng_settings_section_devices(),'
 edit(S('settings/sections/settings_main.cpp'),
     ('#include "settings/sections/settings_main.h"\n',
-     '#include "settings/sections/settings_main.h"\n\n#include "ui/effects/sand.h"\n'),
-    ('\tbuilder.addSectionButton({\n'
-     '\t\t.title = tr::lng_settings_advanced(),\n'
-     '\t\t.targetSection = AdvancedId(),\n'
-     '\t\t.icon = { &st::menuIconManage },\n'
-     '\t\t.keywords = { u"performance"_q, u"proxy"_q, u"experimental"_q },\n'
-     '\t});\n',
-     '\tbuilder.addSectionButton({\n'
-     '\t\t.title = tr::lng_settings_advanced(),\n'
-     '\t\t.targetSection = AdvancedId(),\n'
-     '\t\t.icon = { &st::menuIconManage },\n'
-     '\t\t.keywords = { u"performance"_q, u"proxy"_q, u"experimental"_q },\n'
-     '\t});\n\n'
-     '\tbuilder.addDivider();\n'
-     '\tbuilder.addSkip();\n'
-     '\tbuilder.addSubsectionTitle(rpl::single(u"Sandgram"_q));\n'
-     '\t{\n'
-     '\t\tconst auto threeLines = std::make_shared<rpl::variable<bool>>(\n'
-     '\t\t\tUi::Sand::ThreeLineChatList());\n'
-     '\t\tbuilder.addButton({\n'
-     '\t\t\t.id = u"sandgram/chat-list-view"_q,\n'
-     '\t\t\t.title = rpl::single(u"Вид списка чатов: 3 строки"_q),\n'
-     '\t\t\t.icon = { &st::menuIconChatBubble },\n'
-     '\t\t\t.toggled = threeLines->value(),\n'
-     '\t\t\t.onClick = [=] {\n'
-     '\t\t\t\tconst auto next = !Ui::Sand::ThreeLineChatList();\n'
-     '\t\t\t\tUi::Sand::SetThreeLineChatList(next);\n'
-     '\t\t\t\t*threeLines = next;\n'
-     '\t\t\t},\n'
-     '\t\t\t.keywords = { u"sandgram"_q, u"chat list"_q, u"android"_q, u"lines"_q },\n'
-     '\t\t});\n'
-     '\t\tconst auto forcedForm = std::make_shared<rpl::variable<int>>(\n'
-     '\t\t\tUi::Sand::ForcedForm());\n'
-     '\t\tbuilder.addButton({\n'
-     '\t\t\t.id = u"sandgram/sand-form"_q,\n'
-     '\t\t\t.title = rpl::single(u"Фигура песчаного фона"_q),\n'
-     '\t\t\t.icon = { &st::menuIconPalette },\n'
-     '\t\t\t.label = forcedForm->value() | rpl::map([](int form) {\n'
-     '\t\t\t\treturn Ui::Sand::FormName(form);\n'
-     '\t\t\t}),\n'
-     '\t\t\t.onClick = [=] {\n'
-     '\t\t\t\tconst auto cur = Ui::Sand::ForcedForm();\n'
-     '\t\t\t\tconst auto next = (cur + 1 >= Ui::Sand::FormCount()) ? -1 : (cur + 1);\n'
-     '\t\t\t\tUi::Sand::SetForcedForm(next);\n'
-     '\t\t\t\t*forcedForm = next;\n'
-     '\t\t\t},\n'
-     '\t\t\t.keywords = { u"sandgram"_q, u"sand"_q, u"background"_q, u"form"_q },\n'
-     '\t\t});\n'
-     '\t\tconst auto interactive = std::make_shared<rpl::variable<bool>>(\n'
-     '\t\t\tUi::Sand::InteractiveSand());\n'
-     '\t\tbuilder.addButton({\n'
-     '\t\t\t.id = u"sandgram/interactive-sand"_q,\n'
-     '\t\t\t.title = rpl::single(u"Реакция песка на мышь и скролл"_q),\n'
-     '\t\t\t.icon = { &st::menuIconManage },\n'
-     '\t\t\t.toggled = interactive->value(),\n'
-     '\t\t\t.onClick = [=] {\n'
-     '\t\t\t\tconst auto next = !Ui::Sand::InteractiveSand();\n'
-     '\t\t\t\tUi::Sand::SetInteractiveSand(next);\n'
-     '\t\t\t\t*interactive = next;\n'
-     '\t\t\t},\n'
-     '\t\t\t.keywords = { u"sandgram"_q, u"sand"_q, u"mouse"_q, u"scroll"_q },\n'
-     '\t\t});\n'
-     '\t\tconst auto sparks = std::make_shared<rpl::variable<bool>>(\n'
-     '\t\t\tUi::Sand::TypingSparks());\n'
-     '\t\tbuilder.addButton({\n'
-     '\t\t\t.id = u"sandgram/typing-sparks"_q,\n'
-     '\t\t\t.title = rpl::single(u"Искры песка при печатании"_q),\n'
-     '\t\t\t.icon = { &st::menuIconEdit },\n'
-     '\t\t\t.toggled = sparks->value(),\n'
-     '\t\t\t.onClick = [=] {\n'
-     '\t\t\t\tconst auto next = !Ui::Sand::TypingSparks();\n'
-     '\t\t\t\tUi::Sand::SetTypingSparks(next);\n'
-     '\t\t\t\t*sparks = next;\n'
-     '\t\t\t},\n'
-     '\t\t\t.keywords = { u"sandgram"_q, u"sand"_q, u"typing"_q, u"sparks"_q },\n'
-     '\t\t});\n'
-     '\t}\n'
-     '\tbuilder.addDividerText(rpl::single(\n'
-     '\t\tu"Кликай «Фигура песчаного фона» чтобы переключать (Авто / 8 фигур). 3 строки — больше текста в списке чатов."_q));\n'))
+     '#include "settings/sections/settings_main.h"\n#include "ui/effects/sand.h"\n#include "ui/widgets/buttons.h"\n'),
+    (anchor, section + anchor),
+    (calls, r"""	builder.addSectionButton({
+		.title = tr::lng_settings_sandgram(),
+		.targetSection = SandgramSection::Id(),
+		.icon = { &st::menuIconPalette },
+		.keywords = { u"sandgram"_q, u"sand"_q },
+	});
+""" + calls))
+
+# Use the same track on hover. Keep the thumb distinct at both endpoints.
+edit(S('info/info.style'),
+    ('infoProfileToggle: Toggle(defaultToggle) {\n\tuntoggledFg: menuIconFg;',
+     'infoProfileToggle: Toggle(defaultToggle) {\n\tuntoggledFg: sliderBgInactive;\n\tuntoggledBg: windowBg;\n\ttoggledBg: windowBg;\n\ttoggledFg: sliderBgActive;\n\tduration: 180;'),
+    ('infoProfileToggleOver: Toggle(infoProfileToggle) {\n\tuntoggledFg: menuIconFgOver;',
+     'infoProfileToggleOver: Toggle(infoProfileToggle) {\n\tuntoggledFg: sliderBgInactive;'))
+edit(S('settings/settings.style'),
+    ('settingsSlider: SettingsSlider(defaultSettingsSlider) {\n\tbarFg: windowBgOver;',
+     'settingsSlider: SettingsSlider(defaultSettingsSlider) {\n\tbarFg: sliderBgInactive;'))
+edit(os.path.join(root, 'lib_ui', 'ui', 'widgets', 'checkbox.cpp'),
+    ('auto toggled = currentAnimationValue();\n\tauto fullWidth = _st->diameter + _st->width;',
+     'const auto t = currentAnimationValue();\n\tconst auto toggled = t * t * (3. - 2. * t);\n\tauto fullWidth = _st->diameter + _st->width;'))
 
 ui.apply(root, S, edit)
 
