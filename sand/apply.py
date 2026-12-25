@@ -94,7 +94,7 @@ text = text[:start] + '''void Step::paintCover(QPainter &p, int top) {
 	const auto cover = QRect(0, 0, width(), st::introCoverHeight);
 	p.save();
 	p.translate(0, top);
-	Ui::Sand::PaintBackground(p, this, cover.size(), cover, 2);
+	Ui::Sand::PaintBackground(p, parentWidget(), cover.size(), cover, 2);
 	const auto fade = cover.height() / 4;
 	auto gradient = QLinearGradient(
 		0,
