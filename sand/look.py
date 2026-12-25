@@ -180,10 +180,10 @@ historyMessagesTTL'''),
 			auto hq = PainterHighQualityEnabler(p);
 			p.setPen(Qt::NoPen);
 			if (_active) {
-				p.setBrush(QColor(255, 255, 255));
+				p.setBrush(st::activeButtonBg);
 				p.drawEllipse(circle);
 			} else if (isOver() || isDown()) {
-				p.setBrush(QColor(0x2b, 0x2b, 0x2e));
+				p.setBrush(st::sideBarBgActive);
 				p.drawEllipse(circle);
 			}
 		}
@@ -202,12 +202,12 @@ historyMessagesTTL'''),
 				dot,
 				dot);
 			p.setBrush((isOver() || isDown())
-				? QColor(0x2b, 0x2b, 0x2e)
-				: QColor(0x19, 0x19, 0x1b));
+				? st::sideBarBgActive->c
+				: st::sideBarBg->c);
 			p.drawEllipse(rect.marginsAdded({ ring, ring, ring, ring }));
 			p.setBrush(_badgeMuted
-				? QColor(0x8e, 0x8e, 0x93)
-				: QColor(255, 255, 255));
+				? st::windowSubTextFg->c
+				: st::activeButtonBg->c);
 			p.drawEllipse(rect);
 		}
 		return;
@@ -227,7 +227,7 @@ historyMessagesTTL'''),
         ('''		p.setPen(Qt::NoPen);
 		p.setBrush(st::windowFiltersButton.textBg);
 		p.drawRect(clip);
-''', '''		p.fillRect(clip, Qt::black);
+''', '''		p.fillRect(clip, Ui::Sand::Bg());
 		Ui::Sand::PaintRail(p, QRect(
 			st::sandRailLeft,
 			st::sandRailTop,
@@ -298,13 +298,13 @@ void FiltersMenu::setupSandMe() {
 			Ui::Sand::PaintCircle(
 				p,
 				QRect(left, 0, dot, dot),
-				QColor(0x19, 0x19, 0x1b));
+				Ui::Sand::Rail());
 			const auto ring = style::ConvertScale(2);
 			Ui::Sand::PaintCircle(
 				p,
 				QRect(left, 0, dot, dot).marginsRemoved(
 					{ ring, ring, ring, ring }),
-				QColor(255, 255, 255));
+				Ui::Sand::Accent());
 		}
 	}, _sandMe.lifetime());
 	rpl::merge(
@@ -505,6 +505,7 @@ namespace SandWords {
         ('	p.fillRect(QRect(0, 0, width(), barHeight()), st::topBarBg);\n', '''	if (!sandBig()) {
 		p.fillRect(QRect(0, 0, width(), barHeight()), st::dialogsBg);
 	} else {
+		p.fillRect(QRect(0, 0, width(), barHeight()), Ui::Sand::Bg());
 		paintSandButtons(p);
 	}
 '''),
@@ -589,7 +590,7 @@ void TopBarWidget::paintSandBar(QPainter &p) {
 	Ui::Sand::PaintCircle(
 		p,
 		photo.marginsAdded({ ring, ring, ring, ring }),
-		QColor(0, 0, 0));
+		Ui::Sand::Bg());
 	if (photoPeer && photoPeer->isSelf()) {
 		Ui::EmptyUserpic::PaintSavedMessages(
 			p,
@@ -632,7 +633,7 @@ void TopBarWidget::paintSandBar(QPainter &p) {
 		photo.y() + size - style::ConvertScale(5),
 		pillWidth,
 		st::sandTopBarPill);
-	Ui::Sand::PaintPanel(p, pill, QColor(0x2b, 0x2b, 0x2e));
+	Ui::Sand::PaintPanel(p, pill, Ui::Sand::Panel());
 	const auto nameLeft = pill.x() + padding;
 	const auto nameTop = pill.y() + (pill.height() - font->height) / 2;
 	if (useTitle) {
@@ -680,7 +681,7 @@ void TopBarWidget::paintSandBar(QPainter &p) {
 	}
 	{
 		auto hq = PainterHighQualityEnabler(p);
-		auto pen = QPen(QColor(0xa6, 0xa6, 0xac));
+		auto pen = QPen(Ui::Sand::Sub());
 		pen.setWidthF(style::ConvertFloatScale(1.6));
 		pen.setCapStyle(Qt::RoundCap);
 		pen.setJoinStyle(Qt::RoundJoin);
@@ -873,6 +874,7 @@ bool Element::sandHidesInfo() const {
     path = S('history/view/history_view_message.h')
     edit(path, ('	BottomInfo _bottomInfo;\n', '	BottomInfo _bottomInfo;\n	bool _sandHidden = false;\n'))
     path = S('history/view/history_view_message.cpp')
+    include(path, 'history/view/history_view_message.h')
     edit(path,
         ('''			result += st::msgMargin.top();
 		}
@@ -903,7 +905,7 @@ bool Element::sandHidesInfo() const {
 	};
 	if (sandTimeShown()) {
 		p.setFont(st::sandTimeFont);
-		p.setPen(QColor(0x8e, 0x8e, 0x93));
+		p.setPen(Ui::Sand::Sub());
 		p.drawText(
 			QRect(
 				0,
@@ -931,7 +933,7 @@ bool Element::sandHidesInfo() const {
 				: (g.left() + g.width() + skip);
 			if (timeLeft > 0 && timeLeft + textWidth < width()) {
 				p.setFont(st::sandTimeFont);
-				p.setPen(QColor(0x8e, 0x8e, 0x93));
+				p.setPen(Ui::Sand::Sub());
 				p.drawText(
 					timeLeft,
 					(g.top()
@@ -982,7 +984,7 @@ bool Element::sandHidesInfo() const {
 						view->dateTime().time(),
 						QLocale::ShortFormat);
 					p.setFont(st::sandTimeFont);
-					p.setPen(QColor(0x8e, 0x8e, 0x93));
+					p.setPen(Ui::Sand::Sub());
 					p.drawText(
 						QRect(
 							0,
@@ -1011,7 +1013,7 @@ bool Element::sandHidesInfo() const {
 				? SandWords::Sent()
 				: SandWords::Read();
 			p.setFont(st::sandTimeFont);
-			p.setPen(QColor(0x8e, 0x8e, 0x93));
+			p.setPen(Ui::Sand::Sub());
 			p.drawText(
 				QRect(
 					0,
