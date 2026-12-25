@@ -72,13 +72,16 @@ if (-not $p.HasExited) {
   Start-Sleep 5; Shot 'chat'
   foreach ($i in 0..60) { [void][W]::SetCursorPos(480 + $i * 7, 420 - $i * 4); Start-Sleep -Milliseconds 16 }
   Shot 'chat_mouse'
-  Tap 180 260; Start-Sleep -Milliseconds 500; Shot 'chat_change'
+  Tap 180 290; Start-Sleep -Milliseconds 500; Shot 'chat_change'
   Start-Sleep 2; Shot 'chat_second'
-  Tap 180 200; Start-Sleep 2; Tap 640 660
+  Tap 180 350; Start-Sleep 3; Tap 180 412; Start-Sleep 3; Shot 'chat_fifth'
+  Tap 180 160; Start-Sleep 2; Tap 640 660
   foreach ($c in 'sandgram'.ToCharArray()) { [System.Windows.Forms.SendKeys]::SendWait([string]$c); Start-Sleep -Milliseconds 110 }
   Shot 'typing'
   [System.Windows.Forms.SendKeys]::SendWait('{ENTER}'); Start-Sleep -Milliseconds 500; Shot 'sent'
-  Start-Sleep 2; Tap 34 60; Start-Sleep 2; Shot 'menu'
+  Start-Sleep 2; Tap 180 228; Start-Sleep 3; Shot 'chat_mark'
+  Tap 180 107; Start-Sleep 2; Shot 'folder'
+  Tap 112 60; Start-Sleep 2; Shot 'menu'
   $p.Refresh(); "demo alive: $(-not $p.HasExited), $([int]($p.WorkingSet64 / 1MB)) MB, processor $([int]$p.TotalProcessorTime.TotalSeconds) s"
 }
 Get-ChildItem "$env:RUNNER_TEMP\sgdata", "$env:RUNNER_TEMP\sgdemo" -Filter *.txt | ForEach-Object { "--- $($_.Name)"; Get-Content $_.FullName -Tail 40 }
