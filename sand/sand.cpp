@@ -9,11 +9,13 @@ License: GPL-3.0-or-later with OpenSSL exception, same as Telegram Desktop.
 #include "ui/abstract_button.h"
 #include "ui/power_saving.h"
 #include "ui/style/style_core_scale.h"
+#include "styles/palette.h"
 #else
 #include <QtWidgets/QAbstractButton>
 #endif
 
 #include <QtCore/QCoreApplication>
+#include <QtCore/QEvent>
 #include <QtCore/QElapsedTimer>
 #include <QtCore/QPointer>
 #include <QtCore/QRandomGenerator>
@@ -39,6 +41,7 @@ License: GPL-3.0-or-later with OpenSSL exception, same as Telegram Desktop.
 #include <map>
 #include <memory>
 #include <mutex>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -68,15 +71,31 @@ struct Grain {
 #endif
 }
 
+[[nodiscard]] QColor Mix(const QColor &a, const QColor &b, double part) {
+	const auto one = [&](int from, int to) {
+		return int(std::lround(from + (to - from) * part));
+	};
+	return QColor(
+		one(a.red(), b.red()),
+		one(a.green(), b.green()),
+		one(a.blue(), b.blue()));
+}
+
+[[nodiscard]] QColor WithAlpha(QColor color, double alpha) {
+	color.setAlphaF(std::clamp(alpha, 0., 1.));
+	return color;
+}
+
 // Every form is built from the same random stream, so a grain keeps its
 // identity when one form flows into another.
-[[nodiscard]] std::vector<Grain> BuildForm(int form) {
+[[nodiscard]] std::vector<Grain> BuildForm(int form, float spin = 0.f) {
 	auto random = QRandomGenerator(quint32(977 + form));
 	const auto r = [&] { return float(random.generateDouble()); };
 	const auto spread = [&] { return (r() + r() + r() - 1.5f) / 1.5f; };
 	auto result = std::vector<Grain>(kGrains);
 	for (auto &grain : result) {
-		const auto a = r() * kTwoPi;
+		const auto turned = (form == 0) || (form == 7);
+		const auto a = r() * kTwoPi + (turned ? spin : 0.f);
 		const auto k = r();
 		auto x = 0.f, y = 0.f, z = 0.f;
 		auto flat = false;
@@ -167,6 +186,12 @@ struct Grain {
 		}
 		auto depth = 1.f;
 		if (!flat) {
+			if (spin != 0.f) {
+				const auto c = std::cos(spin), s = std::sin(spin);
+				const auto nx = x * c - z * s;
+				z = x * s + z * c;
+				x = nx;
+			}
 			const auto c = std::cos(tilt), s = std::sin(tilt);
 			const auto ny = y * c + z * s;
 			const auto nz = z * c - y * s;
@@ -185,12 +210,83 @@ struct Grain {
 	return result;
 }
 
+std::map<int, std::vector<Grain>> &Forms() {
+	static auto Result = std::map<int, std::vector<Grain>>();
+	return Result;
+}
+
+// The own form: a word or a picture, bright places get more sand.
+[[nodiscard]] std::vector<Grain> BuildOwn() {
+	const auto settings = QSettings(
+		QStringLiteral("woyd"),
+		QStringLiteral("Sandgram"));
+	const auto word = settings.value(QStringLiteral("ownWord")).toString();
+	const auto path = settings.value(QStringLiteral("ownPicture")).toString();
+	auto image = QImage();
+	if (!path.isEmpty()) {
+		image = QImage(path);
+	}
+	if (image.isNull()) {
+		image = QImage(600, 240, QImage::Format_RGB32);
+		image.fill(Qt::black);
+		auto p = QPainter(&image);
+		auto font = QFont();
+		font.setBold(true);
+		font.setPixelSize(200);
+		const auto text = word.isEmpty() ? QStringLiteral("Sandgram") : word;
+		const auto width = std::max(
+			QFontMetrics(font).horizontalAdvance(text),
+			1);
+		font.setPixelSize(std::clamp(200 * 560 / width, 24, 200));
+		p.setFont(font);
+		p.setPen(Qt::white);
+		p.drawText(image.rect(), Qt::AlignCenter, text);
+	}
+	image = image.scaled(
+		360,
+		360,
+		Qt::KeepAspectRatio,
+		Qt::SmoothTransformation
+	).convertToFormat(QImage::Format_ARGB32);
+	const auto w = image.width(), h = image.height();
+	auto sums = std::vector<float>(w * h);
+	auto sum = 0.f;
+	for (auto y = 0; y != h; ++y) {
+		const auto line = reinterpret_cast<const QRgb*>(image.constScanLine(y));
+		for (auto x = 0; x != w; ++x) {
+			const auto light = qGray(line[x]) * qAlpha(line[x]) / 65025.f;
+			sum += (light > 0.08f) ? (light * light) : 0.f;
+			sums[y * w + x] = sum;
+		}
+	}
+	auto result = std::vector<Grain>(kGrains);
+	if (sum <= 0.f) {
+		return result;
+	}
+	auto random = QRandomGenerator(4242);
+	const auto scale = 2.1f / std::max(w, h);
+	for (auto &grain : result) {
+		const auto find = float(random.generateDouble()) * sum;
+		const auto i = std::min(
+			int(std::lower_bound(begin(sums), end(sums), find) - begin(sums)),
+			w * h - 1);
+		const auto fx = float(random.generateDouble());
+		const auto fy = float(random.generateDouble());
+		grain.x = (i % w + fx - w / 2.f) * scale;
+		grain.y = (i / w + fy - h / 2.f) * scale;
+		grain.light = 0.3f + 0.5f * float(random.generateDouble());
+	}
+	return result;
+}
+
 [[nodiscard]] const std::vector<Grain> &Form(int form) {
-	static auto Forms = std::map<int, std::vector<Grain>>();
+	auto &Forms = Sand::Forms();
 	const auto i = Forms.find(form);
 	return (i != end(Forms))
 		? i->second
-		: Forms.emplace(form, BuildForm(form)).first->second;
+		: Forms.emplace(
+			form,
+			(form == kOwnForm) ? BuildOwn() : BuildForm(form)).first->second;
 }
 
 void AddLight(uchar *pixel, int value) {
@@ -227,6 +323,7 @@ struct Scene {
 	QPointF pointer;
 	float scrollOffset = 0.f;
 	quint64 chat = 0;
+	QRgb colors = 0;
 	int from = 0;
 	int to = 0;
 	bool hasPointer = false;
@@ -485,7 +582,7 @@ void Burst::paintEvent(QPaintEvent *) {
 	p.setRenderHint(QPainter::Antialiasing);
 	p.setPen(Qt::NoPen);
 	for (const auto &piece : _pieces) {
-		p.setBrush(QColor(255, 255, 255, int(230 * piece.light * (1.f - t))));
+		p.setBrush(WithAlpha(Fg(), 0.9 * piece.light * (1.f - t)));
 		p.drawEllipse(
 			piece.from + (piece.to - piece.from) * way,
 			piece.size * 0.7,
@@ -563,7 +660,7 @@ void TypingSpark::paintEvent(QPaintEvent *) {
 	p.setRenderHint(QPainter::Antialiasing);
 	p.setPen(Qt::NoPen);
 	for (const auto &piece : _pieces) {
-		p.setBrush(QColor(255, 255, 255, int(240 * piece.light * (1.f - t))));
+		p.setBrush(WithAlpha(Fg(), 0.94 * piece.light * (1.f - t)));
 		const auto pos = piece.from + (piece.to - piece.from) * way;
 		p.drawEllipse(pos, piece.size * 0.75, piece.size * 0.75);
 	}
@@ -605,6 +702,9 @@ private:
 	QElapsedTimer _lastSpark;
 
 	void pressed(QObject *object, QMouseEvent *e) {
+		if (!Bursts()) {
+			return;
+		}
 #ifndef SAND_TEST
 		const auto button = dynamic_cast<Ui::AbstractButton*>(object);
 #else
@@ -765,6 +865,44 @@ private:
 
 } // namespace
 
+#ifndef SAND_TEST
+QColor Bg() { return st::titleBg->c; }
+QColor Panel() { return st::historyComposeAreaBg->c; }
+QColor Rail() { return st::sideBarBg->c; }
+QColor Hover() { return st::windowBgRipple->c; }
+QColor Fg() { return st::windowBoldFg->c; }
+QColor Sub() { return st::windowSubTextFg->c; }
+QColor Accent() { return st::activeButtonBg->c; }
+QColor OnAccent() { return st::activeButtonFg->c; }
+#else
+QColor Bg() { return qEnvironmentVariableIsEmpty("LIGHT") ? QColor(0, 0, 0) : QColor(255, 255, 255); }
+QColor Panel() { return QColor(0x1c, 0x1c, 0x1e); }
+QColor Rail() { return QColor(0x19, 0x19, 0x1b); }
+QColor Hover() { return QColor(0x33, 0x33, 0x37); }
+QColor Fg() { return qEnvironmentVariableIsEmpty("LIGHT") ? QColor(255, 255, 255) : QColor(0, 0, 0); }
+QColor Sub() { return QColor(0x8e, 0x8e, 0x93); }
+QColor Accent() { return Fg(); }
+QColor OnAccent() { return Bg(); }
+#endif
+
+// The sand is counted as light on black, here it gets the colours of the theme.
+void Tint(QImage &image) {
+	const auto from = Bg(), to = Fg();
+	if (from == QColor(0, 0, 0) && to == QColor(255, 255, 255)) {
+		return;
+	}
+	QRgb table[256];
+	for (auto i = 0; i != 256; ++i) {
+		table[i] = Mix(from, to, i / 255.).rgb();
+	}
+	for (auto y = 0; y != image.height(); ++y) {
+		const auto line = reinterpret_cast<QRgb*>(image.scanLine(y));
+		for (auto x = 0; x != image.width(); ++x) {
+			line[x] = table[qRed(line[x])];
+		}
+	}
+}
+
 void Start() {
 	static auto Started = false;
 	if (Started || !QCoreApplication::instance()) {
@@ -781,13 +919,18 @@ void PaintBackground(
 		QSize fill,
 		QRect clip,
 		quint64 chat) {
-	p.fillRect(clip, Qt::black);
+	p.fillRect(clip, Bg());
 	if (fill.isEmpty()) {
 		return;
 	}
 	auto &scene = SceneFor(widget);
+	const auto colors = Bg().rgb() ^ (Fg().rgb() << 1);
+	if (scene.colors != colors) {
+		scene.colors = colors;
+		scene.dirty = true;
+	}
 	const auto forced = ForcedForm();
-	const auto targetForm = (forced >= 0 && forced < kForms)
+	const auto targetForm = (forced >= 0 && forced <= kOwnForm)
 		? forced
 		: (chat ? int((chat % 1000003) % kForms) : 0);
 	if (!scene.started || scene.chat != chat || scene.to != targetForm) {
@@ -812,6 +955,7 @@ void PaintBackground(
 		|| scene.size != fill
 		|| scene.cache.devicePixelRatio() != ratio) {
 		Render(scene, fill, ratio);
+		Tint(scene.cache);
 		scene.dirty = moving;
 		if (moving) {
 			// Weak computers get less frames instead of a lag.
@@ -906,6 +1050,75 @@ void OnChatListLinesChanged(QObject *context, std::function<void()> callback) {
 
 namespace {
 
+[[nodiscard]] QSettings Stored() {
+	return QSettings(QStringLiteral("woyd"), QStringLiteral("Sandgram"));
+}
+
+int &ProfileSandState() {
+	static auto Value = Stored().value(
+		QStringLiteral("profileSand"),
+		1).toInt();
+	return Value;
+}
+
+bool &ProfileTouchState() {
+	static auto Value = Stored().value(
+		QStringLiteral("profileTouch"),
+		true).toBool();
+	return Value;
+}
+
+bool &BurstsState() {
+	static auto Value = Stored().value(
+		QStringLiteral("bursts"),
+		true).toBool();
+	return Value;
+}
+
+} // namespace
+
+int ProfileSand() {
+	return ProfileSandState();
+}
+
+void SetProfileSand(int mode) {
+	ProfileSandState() = mode;
+	Stored().setValue(QStringLiteral("profileSand"), mode);
+}
+
+bool ProfileTouch() {
+	return ProfileTouchState();
+}
+
+void SetProfileTouch(bool enabled) {
+	ProfileTouchState() = enabled;
+	Stored().setValue(QStringLiteral("profileTouch"), enabled);
+}
+
+bool Bursts() {
+	return BurstsState();
+}
+
+void SetBursts(bool enabled) {
+	BurstsState() = enabled;
+	Stored().setValue(QStringLiteral("bursts"), enabled);
+}
+
+QString OwnWord() {
+	return Stored().value(QStringLiteral("ownWord")).toString();
+}
+
+void SetOwn(const QString &word, const QString &picture) {
+	auto settings = Stored();
+	settings.setValue(QStringLiteral("ownWord"), word);
+	settings.setValue(QStringLiteral("ownPicture"), picture);
+	Forms().erase(kOwnForm);
+	SetForcedForm(-1);
+	SetForcedForm(kOwnForm);
+}
+
+namespace {
+
 int &ForcedFormState() {
 	static bool loaded = false;
 	static int value = -1;
@@ -916,7 +1129,7 @@ int &ForcedFormState() {
 				.value(QStringLiteral("forcedForm"), -1)
 				.toInt(),
 			-1,
-			kForms - 1);
+			kOwnForm);
 	}
 	return value;
 }
@@ -952,7 +1165,7 @@ int ForcedForm() {
 }
 
 void SetForcedForm(int form) {
-	const auto clamped = std::clamp(form, -1, kForms - 1);
+	const auto clamped = std::clamp(form, -1, kOwnForm);
 	auto &state = ForcedFormState();
 	if (state == clamped) {
 		return;
@@ -979,6 +1192,7 @@ QString FormName(int form) {
 	case 5: return QStringLiteral("Воронка");
 	case 6: return QStringLiteral("Узел");
 	case 7: return QStringLiteral("Затмение");
+	case kOwnForm: return QStringLiteral("Своя");
 	default: return QStringLiteral("Авто (по чату)");
 	}
 }
@@ -1026,9 +1240,6 @@ void SetTypingSparks(bool enabled) {
 
 namespace {
 
-const auto kPanelBg = QColor(0x1c, 0x1c, 0x1e);
-const auto kRailBg = QColor(0x19, 0x19, 0x1b);
-
 [[nodiscard]] int Scaled(int value) {
 #ifndef SAND_TEST
 	return style::ConvertScale(value);
@@ -1056,16 +1267,202 @@ public:
 
 protected:
 	void paintEvent(QPaintEvent *e) override {
+		// Eased steps, a plain gradient has a visible edge.
 		auto gradient = QLinearGradient(0, 0, 0, height());
-		gradient.setColorAt(0., QColor(0, 0, 0, 255));
-		gradient.setColorAt(0.35, QColor(0, 0, 0, 170));
-		gradient.setColorAt(1., QColor(0, 0, 0, 0));
+		constexpr auto kSteps = 12;
+		for (auto i = 0; i <= kSteps; ++i) {
+			const auto x = i / double(kSteps);
+			auto color = Bg();
+			color.setAlphaF(1. - x * x * x * (x * (x * 6. - 15.) + 10.));
+			gradient.setColorAt(x, color);
+		}
 		QPainter(this).fillRect(rect(), gradient);
 	}
 
 };
 
+class AppearWidget final : public QWidget {
+public:
+	explicit AppearWidget(QWidget *parent) : QWidget(parent) {
+		setObjectName(QStringLiteral("sandAppear"));
+		setAttribute(Qt::WA_TransparentForMouseEvents);
+		setAttribute(Qt::WA_NoSystemBackground);
+		setFocusPolicy(Qt::NoFocus);
+	}
+
+protected:
+	void paintEvent(QPaintEvent *e) override {
+		if (!_clock.isValid()) {
+			_clock.start();
+		}
+		const auto passed = _clock.elapsed() / 240.;
+		if (passed >= 1.) {
+			hide();
+			deleteLater();
+			return;
+		}
+		const auto left = (1. - passed) * (1. - passed);
+		auto color = Bg();
+		color.setAlphaF(0.9 * left);
+		QPainter(this).fillRect(e->rect(), color);
+		QTimer::singleShot(kFrameMs, this, [=] { update(); });
+	}
+
+private:
+	QElapsedTimer _clock;
+
+};
+
+constexpr auto kCardRadius = 14;
+
+// Black corners over the first and the last card.
+class CardEdge final : public QWidget {
+public:
+	CardEdge(QWidget *parent, bool top) : QWidget(parent), _top(top) {
+		setAttribute(Qt::WA_TransparentForMouseEvents);
+		setAttribute(Qt::WA_NoSystemBackground);
+		setFocusPolicy(Qt::NoFocus);
+		parent->installEventFilter(this);
+		place();
+		show();
+	}
+
+protected:
+	bool eventFilter(QObject *object, QEvent *e) override {
+		if (object == parentWidget()) {
+			if (e->type() == QEvent::Resize) {
+				place();
+			} else if (e->type() == QEvent::ChildAdded
+				&& static_cast<QChildEvent*>(e)->child() != this
+				&& !_raising) {
+				_raising = true;
+				QTimer::singleShot(0, this, [=] {
+					_raising = false;
+					raise();
+				});
+			}
+		}
+		return QWidget::eventFilter(object, e);
+	}
+	void paintEvent(QPaintEvent *e) override {
+		const auto radius = double(Scaled(kCardRadius));
+		auto path = QPainterPath();
+		path.addRect(rect());
+		auto card = QPainterPath();
+		card.addRoundedRect(
+			QRectF(
+				0,
+				_top ? 0. : (height() - 3 * radius),
+				width(),
+				3 * radius),
+			radius,
+			radius);
+		auto p = QPainter(this);
+		p.setRenderHint(QPainter::Antialiasing);
+		p.fillPath(path.subtracted(card), Bg());
+	}
+
+private:
+	void place() {
+		const auto parent = parentWidget();
+		const auto height = Scaled(kCardRadius);
+		setGeometry(
+			0,
+			_top ? 0 : (parent->height() - height),
+			parent->width(),
+			height);
+		raise();
+	}
+
+	const bool _top = false;
+	bool _raising = false;
+
+};
+
 } // namespace
+
+namespace {
+
+// Rounded borders of the chats list, black corners lie over the rows.
+class PanelEdge final : public QWidget {
+public:
+	explicit PanelEdge(QWidget *parent) : QWidget(parent) {
+		setAttribute(Qt::WA_TransparentForMouseEvents);
+		setAttribute(Qt::WA_NoSystemBackground);
+		setFocusPolicy(Qt::NoFocus);
+		parent->installEventFilter(this);
+		place();
+		show();
+	}
+
+protected:
+	bool eventFilter(QObject *object, QEvent *e) override {
+		if (object == parentWidget()) {
+			if (e->type() == QEvent::Resize) {
+				place();
+			} else if (e->type() == QEvent::ChildAdded) {
+				QTimer::singleShot(0, this, [=] { raise(); });
+			}
+		}
+		return QWidget::eventFilter(object, e);
+	}
+	void paintEvent(QPaintEvent *e) override {
+		const auto radius = double(Scaled(27));
+		auto outer = QPainterPath();
+		outer.addRect(rect());
+		auto inner = QPainterPath();
+		inner.addRoundedRect(
+			QRectF(rect()).marginsRemoved({
+				0.,
+				double(Scaled(6)),
+				double(Scaled(4)),
+				double(Scaled(16)) }),
+			radius,
+			radius);
+		auto p = QPainter(this);
+		p.setRenderHint(QPainter::Antialiasing);
+		p.fillPath(outer.subtracted(inner), Bg());
+	}
+
+private:
+	void place() {
+		// Only the border is covered, the middle is not repainted.
+		setGeometry(parentWidget()->rect());
+		const auto side = Scaled(27);
+		const auto inside = rect().marginsRemoved({
+			0,
+			side + Scaled(6),
+			Scaled(4),
+			side + Scaled(16) });
+		const auto center = rect().marginsRemoved({
+			side,
+			Scaled(6),
+			side + Scaled(4),
+			Scaled(16) });
+		setMask(QRegion(rect()).subtracted(inside).subtracted(center));
+		raise();
+	}
+
+};
+
+} // namespace
+
+void RoundPanel(QWidget *widget) {
+	new PanelEdge(widget);
+}
+
+int CardSide() {
+	return Scaled(12);
+}
+
+void Cards(QWidget *inner) {
+	if (!inner || inner->property("sandCards").toBool()) {
+		return;
+	}
+	inner->setProperty("sandCards", true);
+	new CardEdge(inner, true);
+	new CardEdge(inner, false);
+}
 
 int Gap() {
 	return Scaled(8);
@@ -1082,7 +1479,7 @@ void PaintPanel(QPainter &p, QRect rect, const QColor &color, int radius) {
 }
 
 void PaintPill(QPainter &p, QRect rect, int radius) {
-	PaintPanel(p, rect, kPanelBg, radius);
+	PaintPanel(p, rect, Panel(), radius);
 }
 
 void PaintCircle(QPainter &p, QRect rect, const QColor &color) {
@@ -1093,11 +1490,11 @@ void PaintCircle(QPainter &p, QRect rect, const QColor &color) {
 }
 
 void PaintCircle(QPainter &p, QRect rect) {
-	PaintCircle(p, rect, kPanelBg);
+	PaintCircle(p, rect, Panel());
 }
 
 void PaintRail(QPainter &p, QRect rect) {
-	PaintPanel(p, rect, kRailBg, rect.width() / 2);
+	PaintPanel(p, rect, Rail(), rect.width() / 2);
 }
 
 int Side(int width) {
@@ -1122,8 +1519,18 @@ void Fade(QWidget *scroll) {
 	if (!fade) {
 		fade = new FadeWidget(scroll);
 		fade->show();
+		if (Enabled()) {
+			(new AppearWidget(scroll))->show();
+		}
 	}
-	fade->setGeometry(0, 0, scroll->width(), Scaled(28));
+	const auto appear = scroll->findChild<QWidget*>(
+		QStringLiteral("sandAppear"),
+		Qt::FindDirectChildrenOnly);
+	if (appear) {
+		appear->setGeometry(scroll->rect());
+		appear->raise();
+	}
+	fade->setGeometry(0, 0, scroll->width(), Scaled(52));
 	fade->raise();
 }
 
@@ -1140,7 +1547,7 @@ void PaintSelected(QPainter &p, QRect rect, bool pill) {
 	p.save();
 	p.setRenderHint(QPainter::Antialiasing);
 	p.setPen(Qt::NoPen);
-	p.setBrush(QColor(0x3a, 0x3a, 0x3e));
+	p.setBrush(Hover());
 	const auto radius = pill ? (rect.height() / 2.) : double(Scaled(14));
 	p.drawRoundedRect(rect, radius, radius);
 	p.restore();
@@ -1181,23 +1588,22 @@ void RoundWidget(QWidget *widget, int radius) {
 	widget->setMask(QRegion(path.toFillPolygon().toPolygon()));
 }
 
-bool PaintUserpic(QPainter &p, QRect rect, const QString &name) {
-	if (rect.width() < Scaled(24) || name.isEmpty()) {
-		return false;
-	}
-	const auto ratio = p.device() ? p.device()->devicePixelRatioF() : 1.;
+namespace {
+
+[[nodiscard]] int FormFor(const QString &name) {
 	auto hash = 7;
 	for (const auto ch : name) {
 		hash = (hash * 31 + ch.unicode()) % 1000003;
 	}
-	const auto form = hash % kForms;
-	const auto pixels = int(std::ceil(rect.width() * ratio));
+	return hash % kForms;
+}
 
+[[nodiscard]] QImage Picture(int form, int pixels, bool square) {
 	// Userpics may be painted from other threads for notifications.
 	static auto Mutex = std::mutex();
-	static auto Cache = std::map<std::pair<int, int>, QImage>();
+	static auto Cache = std::map<std::tuple<int, int, bool>, QImage>();
 	const auto lock = std::lock_guard(Mutex);
-	auto &image = Cache[{ form, pixels }];
+	auto &image = Cache[{ form, pixels, square }];
 	if (image.isNull()) {
 		// Twice as large and then smaller, the grains stay thin.
 		const auto big = pixels * 2;
@@ -1206,6 +1612,7 @@ bool PaintUserpic(QPainter &p, QRect rect, const QString &name) {
 		const auto grains = BuildForm(form);
 		const auto count = std::min(kGrains, 2600 + pixels * 40);
 		const auto step = std::max(kGrains / count, 1);
+		const auto light = square ? 2.6f : 1.15f;
 		for (auto i = 0; i < kGrains; i += step) {
 			const auto &grain = grains[i];
 			if (grain.light > 0.f) {
@@ -1213,7 +1620,7 @@ bool PaintUserpic(QPainter &p, QRect rect, const QString &name) {
 					image,
 					big / 2.f + grain.x * big * 0.33f,
 					big / 2.f + grain.y * big * 0.33f,
-					std::min(grain.light * 1.15f, 1.f));
+					std::min(grain.light * light, square ? 2.f : 1.f));
 			}
 		}
 		image = image.scaled(
@@ -1225,7 +1632,7 @@ bool PaintUserpic(QPainter &p, QRect rect, const QString &name) {
 
 		// Only the light of the sand is left, inside of the circle.
 		const auto half = pixels / 2.f;
-		for (auto y = 0; y != pixels; ++y) {
+		for (auto y = 0; !square && y != pixels; ++y) {
 			const auto line = reinterpret_cast<QRgb*>(image.scanLine(y));
 			for (auto x = 0; x != pixels; ++x) {
 				const auto away = std::hypot(x + 0.5f - half, y + 0.5f - half);
@@ -1235,8 +1642,242 @@ bool PaintUserpic(QPainter &p, QRect rect, const QString &name) {
 			}
 		}
 	}
-	p.drawImage(rect, image);
+	return image;
+}
+
+[[nodiscard]] float Noise(int index, int salt) {
+	auto value = quint32(index) * 2654435761u + quint32(salt) * 40503u;
+	value ^= value >> 15;
+	value *= 2246822519u;
+	value ^= value >> 13;
+	return (value & 0xFFFFu) / 65535.f;
+}
+
+} // namespace
+
+bool PaintUserpic(QPainter &p, QRect rect, const QString &name) {
+	if (rect.width() < Scaled(24) || name.isEmpty()) {
+		return false;
+	}
+	PaintForm(p, rect, FormFor(name));
 	return true;
+}
+
+void PaintForm(QPainter &p, QRect rect, int form) {
+	const auto ratio = p.device() ? p.device()->devicePixelRatioF() : 1.;
+	const auto pixels = int(std::ceil(rect.width() * ratio));
+	auto image = Picture(form, pixels, false);
+	if (Fg() != QColor(255, 255, 255)) {
+		auto q = QPainter(&image);
+		q.setCompositionMode(QPainter::CompositionMode_SourceIn);
+		q.fillRect(image.rect(), Fg());
+	}
+	p.drawImage(rect, image);
+}
+
+QImage SquareUserpic(const QString &name, int pixels) {
+	auto result = Picture(FormFor(name), pixels, true).convertToFormat(
+		QImage::Format_RGB32);
+	Tint(result);
+	return result;
+}
+
+QRect OrbitRect(QRect circle) {
+	const auto add = (ProfileSand() >= kProfileFigure)
+		? (circle.width() * 19 / 20)
+		: (circle.width() * 11 / 20);
+	return circle.marginsAdded({ add, add, add, add });
+}
+
+void PaintOrbit(QPainter &p, QWidget *widget, QRect circle, double opacity) {
+	if (opacity <= 0. || circle.isEmpty() || !ProfileSand()) {
+		return;
+	}
+	const auto rect = OrbitRect(circle);
+	const auto ratio = widget->devicePixelRatioF();
+	const auto side = int(std::ceil(rect.width() * ratio));
+	const auto live = Enabled() && widget->isActiveWindow();
+	constexpr auto kMaxStep = qint64(60);
+	static auto Shown = qint64(0);
+	static auto Last = qint64(0);
+	const auto now = Clock();
+	if (live) {
+		// The sand stops together with the window and goes on from there.
+		Shown += std::min(now - Last, kMaxStep);
+	}
+	Last = now;
+	const auto time = Shown / 1000.f;
+
+	auto frame = QImage(side, side, QImage::Format_RGB32);
+	frame.fill(Qt::black);
+	const auto mode = ProfileSand();
+	const auto middle = side / 2.f;
+	if (mode >= kProfileFigure) {
+		// The chosen figure turns around the photo like a film.
+		const auto grains = BuildForm(mode - kProfileFigure, time * 0.45f);
+		const auto scale = middle * 0.62f;
+		for (auto i = 0; i < kGrains; i += 2) {
+			const auto &grain = grains[i];
+			const auto away = std::hypot(grain.x, grain.y) * 0.62f;
+			PutGrain(
+				frame,
+				middle + grain.x * scale,
+				middle + grain.y * scale,
+				grain.light
+					* 1.3f
+					* std::clamp((1.f - away) * 5.f, 0.f, 1.f)
+					* float(opacity));
+		}
+	} else {
+		const auto radius = float(circle.width() * ratio / 2.);
+		constexpr auto kCount = 2200;
+		for (auto i = 0; i != kCount; ++i) {
+			const auto away = Noise(i, 1);
+			const auto far = away * std::sqrt(away);
+			const auto distance = 1.06f + far * 0.96f;
+			const auto speed = 0.34f / (distance * distance);
+			const auto angle = Noise(i, 2) * kTwoPi
+				+ time * speed
+				+ far * 0.6f * std::sin(time * 0.5f + Noise(i, 3) * kTwoPi);
+			const auto breath = 1.f
+				+ 0.02f * std::sin(time * 1.3f + Noise(i, 4) * kTwoPi);
+			const auto light = (0.2f + 0.8f * Noise(i, 5))
+				* (1.f - far) * (1.f - far)
+				* float(opacity);
+			PutGrain(
+				frame,
+				side / 2.f + std::cos(angle) * radius * distance * breath,
+				side / 2.f + std::sin(angle) * radius * distance * breath,
+				light);
+		}
+	}
+	Tint(frame);
+	p.save();
+	p.setCompositionMode((Bg().lightness() < 128)
+		? QPainter::CompositionMode_Lighten
+		: QPainter::CompositionMode_Darken);
+	p.drawImage(rect, frame);
+	p.restore();
+	if (live && !widget->property("sandOrbit").toBool()) {
+		widget->setProperty("sandOrbit", true);
+		QTimer::singleShot(2 * kFrameMs, widget, [=] {
+			widget->setProperty("sandOrbit", false);
+			widget->update(rect);
+		});
+	}
+}
+
+void PaintCrumble(
+		QPainter &p,
+		const QImage &photo,
+		QRect circle,
+		QRect full,
+		double progress) {
+	if (photo.isNull() || full.isEmpty()) {
+		return;
+	}
+	constexpr auto kSide = 96;
+	static auto Key = qint64(0);
+	static auto Small = QImage();
+	if (Key != photo.cacheKey()) {
+		Key = photo.cacheKey();
+		Small = photo.scaled(
+			kSide,
+			kSide,
+			Qt::IgnoreAspectRatio,
+			Qt::SmoothTransformation
+		).convertToFormat(QImage::Format_RGB32);
+
+		// Thin lines of a figure would be too dark after the scaling.
+		auto brightest = 1;
+		for (auto y = 0; y != kSide; ++y) {
+			const auto line = reinterpret_cast<const QRgb*>(
+				Small.constScanLine(y));
+			for (auto x = 0; x != kSide; ++x) {
+				brightest = std::max(brightest, qGray(line[x]));
+			}
+		}
+		const auto gain = std::min(170.f / brightest * 1.6f, 7.f);
+		for (auto y = 0; gain > 1.7f && y != kSide; ++y) {
+			const auto line = reinterpret_cast<QRgb*>(Small.scanLine(y));
+			for (auto x = 0; x != kSide; ++x) {
+				const auto up = [&](int value) {
+					return std::min(int(value * gain), 255);
+				};
+				line[x] = qRgb(
+					up(qRed(line[x])),
+					up(qGreen(line[x])),
+					up(qBlue(line[x])));
+			}
+		}
+	}
+	const auto ratio = float(p.device()
+		? p.device()->devicePixelRatioF()
+		: 1.);
+	const auto width = int(std::ceil(full.width() * ratio));
+	const auto height = int(std::ceil(full.height() * ratio));
+	auto frame = QImage(width, height, QImage::Format_ARGB32_Premultiplied);
+	frame.fill(Qt::transparent);
+	const auto large = float(std::max(full.width(), full.height())) * ratio;
+	const auto small = circle.width() * ratio;
+	const auto left = (circle.x() - full.x()) * ratio;
+	const auto top = (circle.y() - full.y()) * ratio;
+	const auto amplitude = large * 0.13f;
+	for (auto y = 0; y != kSide; ++y) {
+		const auto line = reinterpret_cast<const QRgb*>(Small.constScanLine(y));
+		for (auto x = 0; x != kSide; ++x) {
+			const auto index = y * kSide + x;
+			const auto u = (x + 0.5f) / kSide, v = (y + 0.5f) / kSide;
+			const auto away = std::hypot(u - 0.5f, v - 0.5f);
+			const auto delay = 0.24f * Noise(index, 1) + 0.14f * away;
+			const auto t = std::clamp(
+				(float(progress) * 1.34f - delay) / 1.f,
+				0.f,
+				1.f);
+			const auto e = t * t * (3.f - 2.f * t);
+			const auto wave = std::sin(e * kTwoPi / 2.f);
+			const auto alpha = (away <= 0.5f)
+				? 1.f
+				: std::clamp(e * 2.f - 0.4f, 0.f, 1.f);
+			if (alpha <= 0.f) {
+				continue;
+			}
+			const auto angle = Noise(index, 2) * kTwoPi + e * 2.4f;
+			const auto swing = wave * amplitude * (0.3f + Noise(index, 3));
+			const auto fromx = left + u * small, fromy = top + v * small;
+			const auto tox = width / 2.f + (u - 0.5f) * large;
+			const auto toy = height / 2.f + (v - 0.5f) * large;
+			const auto cx = fromx + (tox - fromx) * e + std::cos(angle) * swing;
+			const auto cy = fromy + (toy - fromy) * e + std::sin(angle) * swing;
+			const auto cell = (small + (large - small) * e) / kSide;
+			const auto size = std::max(cell * (1.f - 0.62f * wave), ratio);
+			const auto x1 = std::max(int(std::floor(cx - size / 2.f)), 0);
+			const auto y1 = std::max(int(std::floor(cy - size / 2.f)), 0);
+			const auto x2 = std::min(
+				int(std::ceil(cx + size / 2.f)),
+				width);
+			const auto y2 = std::min(
+				int(std::ceil(cy + size / 2.f)),
+				height);
+			if (x1 >= x2 || y1 >= y2) {
+				continue;
+			}
+			// Bright grains stay visible in flight, dark ones melt.
+			const auto color = line[x];
+			const auto bright = qGray(color) / 255.f;
+			const auto shown = alpha * (1.f - wave * 0.75f * (1.f - bright));
+			const auto value = qPremultiply(qRgba(
+				qRed(color),
+				qGreen(color),
+				qBlue(color),
+				int(255 * shown)));
+			for (auto row = y1; row != y2; ++row) {
+				const auto to = reinterpret_cast<QRgb*>(frame.scanLine(row));
+				std::fill(to + x1, to + x2, value);
+			}
+		}
+	}
+	p.drawImage(full, frame);
 }
 
 } // namespace Ui::Sand
