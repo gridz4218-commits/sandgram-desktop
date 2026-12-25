@@ -1,0 +1,25 @@
+name: Screenshots
+on:
+  workflow_dispatch:
+    inputs:
+      run: { type: string, required: true, description: "Number of the build run" }
+permissions: { contents: write, actions: read }
+jobs:
+  shots:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: Sandgram-Windows
+          path: app
+          run-id: ${{ inputs.run }}
+          github-token: ${{ github.token }}
+      - shell: pwsh
+        run: ci/shots.ps1 -Exe "$PWD\app\Sandgram.exe" -Out "$PWD\shots"
+      - shell: bash
+        run: |
+          mkdir /tmp/s && cp shots/*.png /tmp/s/ && cd /tmp/s
+          git init -q -b screens && git add . && git -c user.name=ci -c user.email=ci@example.com commit -qm "Sandgram screenshots"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" screens
