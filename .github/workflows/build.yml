@@ -92,7 +92,7 @@ jobs:
         shell: bash
         run: |
           mkdir Sandgram && cp $TBUILD/tdesktop/out/Release/Telegram.exe Sandgram/Sandgram.exe
-          cp -r own/sand Sandgram/source
+          rm -rf own/sand/__pycache__ && cp -r own/sand Sandgram/source
           find $TBUILD/tdesktop/out/Release -name '*.dll' -exec cp --parents {} Sandgram/ \; || true
       - uses: actions/upload-artifact@v7
         with: { name: Sandgram-Windows, path: Sandgram, retention-days: 14 }
@@ -100,7 +100,7 @@ jobs:
     needs: build
     if: ${{ !cancelled() && needs.build.result == 'success' }}
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     permissions: { contents: write }
     steps:
       - uses: actions/checkout@v7
