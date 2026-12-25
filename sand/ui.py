@@ -47,7 +47,7 @@ def apply(root, S, edit):
 ''', '''		auto p = QPainter(this);
 		_showAnimation->paintContents(p);
 	} else {
-		QPainter(this).fillRect(e->rect(), Qt::black);
+		QPainter(this).fillRect(e->rect(), Ui::Sand::Bg());
 	}
 }
 '''))
@@ -231,7 +231,7 @@ def apply(root, S, edit):
 	}, lifetime());
 
 	_select->''', '''		auto p = QPainter(this);
-		p.fillRect(rect(), Qt::black);
+		p.fillRect(rect(), Ui::Sand::Bg());
 		const auto gap = Ui::Sand::Gap();
 		Ui::Sand::PaintPill(p, QRect(
 			gap,
