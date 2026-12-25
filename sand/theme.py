@@ -98,6 +98,14 @@ ffffff dialogsBgActive msgOutBg dialogsUnreadFgActive dialogsVerifiedIconFgActiv
 d8d8dc dialogsRippleBgActive
 6a6a70 dialogsDateFgActive dialogsTextFgActive dialogsDraftFgActive dialogsSendingIconFgActive
   dialogsUnreadBgMutedActive dialogsScamFgActive
+1a1a1c windowBg lightButtonBg
+262629 windowBgOver lightButtonBgOver
+333337 windowBgRipple lightButtonBgRipple
+000000 boxDividerBg boxDividerFg
+101012 dialogsBg
+19191b sideBarBg
+2b2b2e sideBarBgActive
+1c1c1f dialogsBgOver
 8e8e93 dialogsTextFg sideBarBadgeBgMuted historyUnreadBarFg historyStatusFg
 a6a6ac sideBarTextFg sideBarIconFg historyComposeIconFg
 1c1c1e historyComposeAreaBg historyReplyBg historyPinnedBg historyComposeButtonBg filterInputInactiveBg
@@ -135,3 +143,45 @@ def build(palette, night):
             name = result[name]
         return result[name]
     return {name: resolve(name) for name in result}
+
+# Over photos and videos nothing changes with the theme.
+KEEP = re.compile(r'(mediaview|imageBg|shadow|Shadow|msgDateImg|msgService|youtube|songCover|roundImage|historyFileThumb|historyVideo|photoCropFade|call(?!ArrowFg|ArrowMissed)|groupCall|toast|importantTooltip|tooltip|spellUnderline|layerBg|titleButtonClose\w*Over|transparent|premium|settingsIcon|radialFg|radialBg|historyFileRadial|introCoverPlane|storie|botKbInline)')
+
+LIGHT = """
+ffffff titleBg titleBgActive titleButtonBg titleButtonBgActive titleButtonCloseBg titleButtonCloseBgActive boxDividerBg boxDividerFg topBarBg
+f3f3f5 dialogsBg windowBg boxBg menuBg lightButtonBg
+e9e9ec dialogsBgOver windowBgOver menuBgOver lightButtonBgOver sideBarBgActive
+dcdce0 windowBgRipple lightButtonBgRipple
+efeff1 sideBarBg historyComposeAreaBg historyReplyBg historyPinnedBg historyComposeButtonBg filterInputInactiveBg
+e6e6e9 filterInputActiveBg
+e9e9ec msgInBg
+d6d6da msgInBgSelected
+75757b windowSubTextFg dialogsTextFg dialogsDateFg placeholderFg msgInDateFg historyStatusFg
+"""
+
+
+def variants(black):
+    """White, graphite and sand themes, all are made from the black one."""
+    def parts(value):
+        return [int(value[i:i + 2], 16) for i in (1, 3, 5)], value[7:]
+    def make(change):
+        result = {}
+        for name, value in black.items():
+            rgb, alpha = parts(value)
+            if KEEP.match(name) or KEEP.search(name):
+                result[name] = value
+            else:
+                result[name] = '#' + ''.join(f'{max(0, min(255, round(v))):02x}' for v in change(rgb[0])) + alpha
+        return result
+    light = make(lambda v: [255 - v] * 3)
+    color = ''
+    for word in LIGHT.split():
+        if re.fullmatch(r'[0-9a-f]{6}', word):
+            color = '#' + word
+        elif word in light:
+            light[word] = color
+    return {
+        'day-blue': light,
+        'night': make(lambda v: [v + (255 - v) * .105, v + (255 - v) * .105, v + (255 - v) * .118]),
+        'night-green': make(lambda v: [v * .955 + 22, v * .90 + 17, v * .81 + 11]),
+    }
