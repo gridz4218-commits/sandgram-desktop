@@ -1130,11 +1130,20 @@ bool PaintUserpic(QPainter &p, QRect rect, const QString &name) {
 			Qt::IgnoreAspectRatio,
 			Qt::SmoothTransformation
 		).convertToFormat(QImage::Format_ARGB32_Premultiplied);
+
+		// Only the light of the sand is left, inside of the circle.
+		const auto half = pixels / 2.f;
+		for (auto y = 0; y != pixels; ++y) {
+			const auto line = reinterpret_cast<QRgb*>(image.scanLine(y));
+			for (auto x = 0; x != pixels; ++x) {
+				const auto away = std::hypot(x + 0.5f - half, y + 0.5f - half);
+				const auto inside = std::clamp(half - 1.f - away, 0.f, 1.f);
+				const auto light = int(qRed(line[x]) * inside);
+				line[x] = qRgba(light, light, light, light);
+			}
+		}
 	}
-	p.save();
-	p.setCompositionMode(QPainter::CompositionMode_Plus);
 	p.drawImage(rect, image);
-	p.restore();
 	return true;
 }
 
