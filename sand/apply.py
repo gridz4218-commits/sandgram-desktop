@@ -1,6 +1,7 @@
 """Turns a Telegram Desktop checkout into Sandgram. Run: python apply.py <tdesktop folder>"""
 import os, re, shutil, sys
 
+import logo
 import theme
 
 here = os.path.dirname(os.path.abspath(__file__))
@@ -77,6 +78,43 @@ edit(path,
 ''', '''void HistoryWidget::send(Api::SendOptions options, bool withAiStyle) {
 	Ui::Sand::Pulse(this);
 '''))
+
+edit(S('intro/intro_start.cpp'),
+    ('u"Telegram Desktop"_q', 'u"Sandgram"_q'),
+    ('setDescriptionText(tr::lng_intro_about());', 'setDescriptionText(rpl::producer<QString>(rpl::single(\n		u"Unofficial Telegram client made of sand.\\nby woyd"_q)));'))
+path = S('intro/intro_step.cpp')
+with open(path, encoding='utf-8', newline='') as f:
+    text = f.read().replace('\r\n', '\n')
+start = text.index('void Step::paintCover(QPainter &p, int top) {')
+end = text.index('int Step::contentLeft() const {')
+text = text[:start] + '''void Step::paintCover(QPainter &p, int top) {
+	if (top + st::introCoverHeight <= 0) {
+		return;
+	}
+	const auto cover = QRect(0, 0, width(), st::introCoverHeight);
+	p.save();
+	p.translate(0, top);
+	Ui::Sand::PaintBackground(p, this, cover.size(), cover, 2);
+	const auto fade = cover.height() / 4;
+	auto gradient = QLinearGradient(
+		0,
+		cover.height() - fade,
+		0,
+		cover.height());
+	auto transparent = st::windowBg->c;
+	transparent.setAlpha(0);
+	gradient.setColorAt(0., transparent);
+	gradient.setColorAt(1., st::windowBg->c);
+	p.fillRect(0, cover.height() - fade, width(), fade, gradient);
+	p.restore();
+}
+
+''' + text[end:]
+with open(path, 'w', encoding='utf-8', newline='') as f:
+    f.write(text)
+edit(path, ('#include "ui/effects/slide_animation.h"\n', '#include "ui/effects/sand.h"\n#include "ui/effects/slide_animation.h"\n'),
+    ('#include "styles/style_window.h"\n', '#include "styles/style_window.h"\n\n#include <QtGui/QLinearGradient>\n'))
+logo.save(os.path.join(root, 'Resources', 'art'))
 
 palette = os.path.join(root, 'lib_ui', 'ui', 'colors.palette')
 themes = os.path.join(root, 'Resources')
