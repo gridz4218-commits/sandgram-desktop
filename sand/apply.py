@@ -114,6 +114,19 @@ with open(path, 'w', encoding='utf-8', newline='') as f:
     f.write(text)
 edit(path, ('#include "ui/effects/slide_animation.h"\n', '#include "ui/effects/sand.h"\n#include "ui/effects/slide_animation.h"\n'),
     ('#include "styles/style_window.h"\n', '#include "styles/style_window.h"\n\n#include <QtGui/QLinearGradient>\n'))
+edit(S('intro/intro_qr.cpp'), ('return QColor(0x40, 0xA7, 0xE3);', 'return QColor(0x11, 0x11, 0x11);'))
+path = S('window/themes/window_themes_embedded.cpp')
+with open(path, encoding='utf-8', newline='') as f:
+    text = f.read()
+def gray(m):
+    r, g, b = (int(m.group(1)[i:i + 2], 16) for i in (0, 2, 4))
+    v = round(0.299 * r + 0.587 * g + 0.114 * b)
+    return f'qColor("{v:02x}{v:02x}{v:02x}")'
+text, count = re.subn(r'qColor\("([0-9a-f]{6})"\)', gray, text)
+if count < 30:
+    sys.exit(f'Only {count} theme colors found')
+with open(path, 'w', encoding='utf-8', newline='') as f:
+    f.write(text)
 logo.save(os.path.join(root, 'Resources', 'art'))
 
 palette = os.path.join(root, 'lib_ui', 'ui', 'colors.palette')
@@ -133,7 +146,7 @@ text = re.sub(r'(?m)^([ \t]*)(\w+)[ \t]*:[ \t]*[^;\n]+;', replace, text)
 with open(palette, 'w', encoding='utf-8', newline='') as f:
     f.write(text)
 scheme = '// Sandgram\n' + ''.join(f'{k}: {v};\n' for k, v in colors.items())
-for name in ('night', 'day-blue'):
+for name in ('night', 'night-green', 'day-blue'):
     with open(os.path.join(themes, name + '.tdesktop-theme'), 'w', encoding='utf-8', newline='\n') as f:
         f.write(scheme)
 print('Sandgram applied, colors:', len(used), 'of', len(colors))
