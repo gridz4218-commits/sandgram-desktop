@@ -6,7 +6,9 @@ License: GPL-3.0-or-later with OpenSSL exception, same as Telegram Desktop.
 
 #include <QtCore/QRect>
 #include <QtCore/QSize>
+#include <functional>
 
+class QObject;
 class QPainter;
 class QWidget;
 
@@ -26,5 +28,10 @@ void PaintBackground(
 
 // A wave through the figure, when a message is sent.
 void Pulse(QWidget *widget);
+
+// Android-style chat list view: false = 2 lines (compact), true = 3 lines.
+[[nodiscard]] bool ThreeLineChatList();
+void SetThreeLineChatList(bool enabled);
+void OnChatListLinesChanged(QObject *context, std::function<void()> callback);
 
 } // namespace Ui::Sand

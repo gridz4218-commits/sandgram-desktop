@@ -115,6 +115,149 @@ with open(path, 'w', encoding='utf-8', newline='') as f:
 edit(path, ('#include "ui/effects/slide_animation.h"\n', '#include "ui/effects/sand.h"\n#include "ui/effects/slide_animation.h"\n'),
     ('#include "styles/style_window.h"\n', '#include "styles/style_window.h"\n\n#include <QtGui/QLinearGradient>\n'))
 edit(S('intro/intro_qr.cpp'), ('return QColor(0x40, 0xA7, 0xE3);', 'return QColor(0x11, 0x11, 0x11);'))
+
+# --- Sandgram: 1-click Saved Messages button next to the search bar ---
+edit(S('dialogs/dialogs_widget.h'),
+    ('\tobject_ptr<Ui::InputField> _search;\n',
+     '\tobject_ptr<Ui::InputField> _search;\n\tobject_ptr<Ui::IconButton> _savedMessages;\n'))
+edit(S('dialogs/dialogs_widget.cpp'),
+    ('#include "dialogs/dialogs_widget.h"\n',
+     '#include "dialogs/dialogs_widget.h"\n\n#include "ui/effects/sand.h"\n#include "styles/style_menu_icons.h"\n'),
+    (', _search(_searchControls, st::dialogsFilter, tr::lng_dlg_filter())\n',
+     ', _search(_searchControls, st::dialogsFilter, tr::lng_dlg_filter())\n'
+     ', _savedMessages(_searchControls, st::dialogsMenuToggle)\n'),
+    ('\t_search->setMimeDataHook([=](\n',
+     '\t_savedMessages->setIconOverride(&st::menuIconSavedMessages, &st::menuIconSavedMessages);\n'
+     '\t_savedMessages->setAccessibleName(tr::lng_saved_messages(tr::now));\n'
+     '\t_savedMessages->setClickedCallback([=] {\n'
+     '\t\tcontroller()->showPeerHistory(\n'
+     '\t\t\tcontroller()->session().user(),\n'
+     '\t\t\tWindow::SectionShow::Way::ClearStack);\n'
+     '\t});\n'
+     '\t_savedMessages->setVisible(_layout != Layout::Child);\n'
+     '\t_search->setMimeDataHook([=](\n'),
+    ('\tconst auto filterRight = st::dialogsFilterSkip\n'
+     '\t\t+ st::dialogsFilterPadding.x();\n'
+     '\tconst auto filterWidth = std::max(ratiow, smallw)\n'
+     '\t\t- filterLeft\n'
+     '\t\t- filterRight;\n',
+     '\tconst auto savedReserve = (_layout != Layout::Child)\n'
+     '\t\t? (_savedMessages->width() + st::dialogsFilterPadding.x())\n'
+     '\t\t: 0;\n'
+     '\tconst auto filterRight = st::dialogsFilterSkip\n'
+     '\t\t+ st::dialogsFilterPadding.x()\n'
+     '\t\t+ savedReserve;\n'
+     '\tconst auto filterWidth = std::max(ratiow, smallw)\n'
+     '\t\t- filterLeft\n'
+     '\t\t- filterRight;\n'),
+    ('\t_search->setGeometryToLeft(\n'
+     '\t\tfilterLeft,\n'
+     '\t\tfilterTop,\n'
+     '\t\tfilterWidth,\n'
+     '\t\t_search->height());\n',
+     '\t_search->setGeometryToLeft(\n'
+     '\t\tfilterLeft,\n'
+     '\t\tfilterTop,\n'
+     '\t\tfilterWidth,\n'
+     '\t\t_search->height());\n'
+     '\t_savedMessages->moveToLeft(\n'
+     '\t\tfilterLeft + filterWidth + st::dialogsFilterPadding.x(),\n'
+     '\t\tfilterTop + (_search->height() - _savedMessages->height()) / 2);\n'
+     '\t_savedMessages->setVisible((_layout != Layout::Child) && (narrowRatio < 0.5));\n'))
+
+# --- Sandgram: Android-style 2/3-line chat list view ---
+edit(S('dialogs/dialogs_row.cpp'),
+    ('#include "dialogs/dialogs_row.h"\n',
+     '#include "dialogs/dialogs_row.h"\n\n#include "ui/effects/sand.h"\n'),
+    ('\t_height = ((&st == &st::defaultDialogRow) || !_id.history())\n'
+     '\t\t? st::defaultDialogRow.height\n'
+     '\t\t: anim::interpolate(\n'
+     '\t\t\tst.height,\n'
+     '\t\t\tst::defaultDialogRow.height,\n'
+     '\t\t\tnarrowRatio);\n',
+     '\tconst auto sandExtra = Ui::Sand::ThreeLineChatList()\n'
+     '\t\t? st::dialogsTextFont->height\n'
+     '\t\t: 0;\n'
+     '\t_height = ((&st == &st::defaultDialogRow) || !_id.history())\n'
+     '\t\t? (st::defaultDialogRow.height + sandExtra)\n'
+     '\t\t: (anim::interpolate(\n'
+     '\t\t\tst.height,\n'
+     '\t\t\tst::defaultDialogRow.height,\n'
+     '\t\t\tnarrowRatio) + sandExtra);\n'))
+edit(S('dialogs/ui/dialogs_layout.cpp'),
+    ('#include "dialogs/ui/dialogs_layout.h"\n',
+     '#include "dialogs/ui/dialogs_layout.h"\n\n#include "ui/effects/sand.h"\n'),
+    ('\t\tauto rect = QRect(\n'
+     '\t\t\tnameleft,\n'
+     '\t\t\ttexttop,\n'
+     '\t\t\tavailableWidth,\n'
+     '\t\t\tst::dialogsTextFont->height);\n',
+     '\t\tauto rect = QRect(\n'
+     '\t\t\tnameleft,\n'
+     '\t\t\ttexttop,\n'
+     '\t\t\tavailableWidth,\n'
+     '\t\t\tst::dialogsTextFont->height\n'
+     '\t\t\t\t* (Ui::Sand::ThreeLineChatList() ? 2 : 1));\n'),
+    ('\t\tconst auto itemRect = QRect(\n'
+     '\t\t\tnameleft,\n'
+     '\t\t\ttexttop,\n'
+     '\t\t\tavailableWidth,\n'
+     '\t\t\tst::dialogsTextFont->height);\n',
+     '\t\tconst auto itemRect = QRect(\n'
+     '\t\t\tnameleft,\n'
+     '\t\t\ttexttop,\n'
+     '\t\t\tavailableWidth,\n'
+     '\t\t\tst::dialogsTextFont->height\n'
+     '\t\t\t\t* (Ui::Sand::ThreeLineChatList() ? 2 : 1));\n'))
+edit(S('dialogs/dialogs_inner_widget.cpp'),
+    ('#include "dialogs/dialogs_inner_widget.h"\n',
+     '#include "dialogs/dialogs_inner_widget.h"\n\n#include "ui/effects/sand.h"\n'),
+    ('\t_controller->activeChatChanges(\n',
+     '\tUi::Sand::OnChatListLinesChanged(this, [=] {\n'
+     '\t\t_shownList->updateHeights(_narrowRatio);\n'
+     '\t\trefresh();\n'
+     '\t\tupdate();\n'
+     '\t});\n\n'
+     '\t_controller->activeChatChanges(\n'))
+
+# --- Sandgram: Settings panel inside Telegram Settings ---
+edit(S('settings/sections/settings_main.cpp'),
+    ('#include "settings/sections/settings_main.h"\n',
+     '#include "settings/sections/settings_main.h"\n\n#include "ui/effects/sand.h"\n'),
+    ('\tbuilder.addSectionButton({\n'
+     '\t\t.title = tr::lng_settings_advanced(),\n'
+     '\t\t.targetSection = AdvancedId(),\n'
+     '\t\t.icon = { &st::menuIconManage },\n'
+     '\t\t.keywords = { u"performance"_q, u"proxy"_q, u"experimental"_q },\n'
+     '\t});\n',
+     '\tbuilder.addSectionButton({\n'
+     '\t\t.title = tr::lng_settings_advanced(),\n'
+     '\t\t.targetSection = AdvancedId(),\n'
+     '\t\t.icon = { &st::menuIconManage },\n'
+     '\t\t.keywords = { u"performance"_q, u"proxy"_q, u"experimental"_q },\n'
+     '\t});\n\n'
+     '\tbuilder.addDivider();\n'
+     '\tbuilder.addSkip();\n'
+     '\tbuilder.addSubsectionTitle(rpl::single(u"Sandgram"_q));\n'
+     '\t{\n'
+     '\t\tconst auto threeLines = std::make_shared<rpl::variable<bool>>(\n'
+     '\t\t\tUi::Sand::ThreeLineChatList());\n'
+     '\t\tbuilder.addButton({\n'
+     '\t\t\t.id = u"sandgram/chat-list-view"_q,\n'
+     '\t\t\t.title = rpl::single(u"Вид списка чатов: 3 строки"_q),\n'
+     '\t\t\t.icon = { &st::menuIconChatBubble },\n'
+     '\t\t\t.toggled = threeLines->value(),\n'
+     '\t\t\t.onClick = [=] {\n'
+     '\t\t\t\tconst auto next = !Ui::Sand::ThreeLineChatList();\n'
+     '\t\t\t\tUi::Sand::SetThreeLineChatList(next);\n'
+     '\t\t\t\t*threeLines = next;\n'
+     '\t\t\t},\n'
+     '\t\t\t.keywords = { u"sandgram"_q, u"chat list"_q, u"android"_q, u"lines"_q },\n'
+     '\t\t});\n'
+     '\t}\n'
+     '\tbuilder.addDividerText(rpl::single(\n'
+     '\t\tu"Как на Android: выкл — 2 строки (компактно), вкл — 3 строки (больше текста из последнего сообщения)."_q));\n'))
+
 path = S('window/themes/window_themes_embedded.cpp')
 with open(path, encoding='utf-8', newline='') as f:
     text = f.read()

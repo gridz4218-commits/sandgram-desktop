@@ -15,6 +15,7 @@ License: GPL-3.0-or-later with OpenSSL exception, same as Telegram Desktop.
 #include <QtCore/QElapsedTimer>
 #include <QtCore/QPointer>
 #include <QtCore/QRandomGenerator>
+#include <QtCore/QSettings>
 #include <QtCore/QTimer>
 #include <QtGui/QImage>
 #include <QtGui/QMouseEvent>
@@ -503,6 +504,65 @@ void Pulse(QWidget *widget) {
 	scene.wave.start();
 	scene.dirty = true;
 	widget->update();
+}
+
+namespace {
+
+struct LinesListener {
+	QPointer<QObject> context;
+	std::function<void()> callback;
+};
+
+bool &ThreeLineState() {
+	static bool loaded = false;
+	static bool value = false;
+	if (!loaded) {
+		loaded = true;
+		value = QSettings(QStringLiteral("woyd"), QStringLiteral("Sandgram"))
+			.value(QStringLiteral("threeLineChatList"), false)
+			.toBool();
+	}
+	return value;
+}
+
+std::vector<LinesListener> &LinesListeners() {
+	static auto Result = std::vector<LinesListener>();
+	return Result;
+}
+
+} // namespace
+
+bool ThreeLineChatList() {
+	return ThreeLineState();
+}
+
+void SetThreeLineChatList(bool enabled) {
+	auto &state = ThreeLineState();
+	if (state == enabled) {
+		return;
+	}
+	state = enabled;
+	QSettings(QStringLiteral("woyd"), QStringLiteral("Sandgram"))
+		.setValue(QStringLiteral("threeLineChatList"), enabled);
+	auto &list = LinesListeners();
+	list.erase(
+		std::remove_if(begin(list), end(list), [](const auto &entry) {
+			return !entry.context;
+		}),
+		end(list));
+	const auto copy = list;
+	for (const auto &entry : copy) {
+		if (entry.context && entry.callback) {
+			entry.callback();
+		}
+	}
+}
+
+void OnChatListLinesChanged(QObject *context, std::function<void()> callback) {
+	if (!context || !callback) {
+		return;
+	}
+	LinesListeners().push_back({ context, std::move(callback) });
 }
 
 } // namespace Ui::Sand
