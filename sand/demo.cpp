@@ -18,6 +18,7 @@ License: GPL-3.0-or-later with OpenSSL exception, same as Telegram Desktop.
 #include "main/main_domain.h"
 #include "main/main_session.h"
 #include "main/main_session_settings.h"
+#include "window/themes/window_theme.h"
 #include "window/window_controller.h"
 #include "window/window_session_controller.h"
 
@@ -242,6 +243,17 @@ void StartDemo() {
 			? window->sessionController()
 			: nullptr;
 		if (controller) {
+			// The other themes for pictures: day-blue, night, night-green.
+			const auto theme = qEnvironmentVariable("SANDGRAM_DEMO");
+			if (theme.size() > 1) {
+				const auto path = u":/gui/%1.tdesktop-theme"_q.arg(theme);
+				if (theme.startsWith(u"night"_q)) {
+					Window::Theme::ToggleNightMode(path);
+				} else {
+					Window::Theme::ApplyDefaultWithPath(path);
+				}
+				Window::Theme::KeepApplied();
+			}
 			controller->showPeerHistory(peerFromUser(UserId(1001)));
 		}
 	});
