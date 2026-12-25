@@ -1,0 +1,33 @@
+name: Release
+on:
+  workflow_dispatch:
+    inputs:
+      run: { type: string, required: true, description: "Number of the build run" }
+      version: { type: string, required: true, description: "Version, like 0.03" }
+permissions: { contents: write, actions: read }
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env: { GH_TOKEN: "${{ github.token }}", RUN: "${{ inputs.run }}", VERSION: "${{ inputs.version }}" }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: Sandgram-Windows
+          path: app
+          run-id: ${{ inputs.run }}
+          github-token: ${{ github.token }}
+      - run: |
+          [[ "$RUN" =~ ^[0-9]+$ && "$VERSION" =~ ^[0-9.]+$ ]]
+          COMMIT=$(gh run view "$RUN" --json headSha -q .headSha)
+          ZIP="Sandgram-Windows-v$VERSION.zip"
+          (cd app && zip -qr9 "../$ZIP" .)
+          SUM=$(sha256sum "$ZIP" | cut -d' ' -f1)
+          git fetch -q --depth 1 origin screens
+          for n in chat chat_second chat_mark; do
+            git show "FETCH_HEAD:$(git ls-tree --name-only FETCH_HEAD | grep -E "^[0-9]+_$n\.png$")" > "$n.png"
+          done
+          LINK="https://github.com/$GITHUB_REPOSITORY/releases/download/v$VERSION"
+          sed -e "s|{version}|$VERSION|g" -e "s|{link}|$LINK|g" -e "s|{zip}|$ZIP|g" -e "s|{run}|$RUN|g" -e "s|{commit}|$COMMIT|g" -e "s|{sum}|$SUM|g" -e "s|{repo}|$GITHUB_REPOSITORY|g" "releases/$VERSION.md" > notes.md
+          gh release create "v$VERSION" "$ZIP" chat.png chat_second.png chat_mark.png --target "$COMMIT" --title "Sandgram v$VERSION" --notes-file notes.md --latest
