@@ -10,6 +10,7 @@ License: GPL-3.0-or-later with OpenSSL exception, same as Telegram Desktop.
 #include <functional>
 
 class QColor;
+class QImage;
 class QObject;
 class QPainter;
 class QWidget;
@@ -42,11 +43,41 @@ void SetForcedForm(int form);
 [[nodiscard]] QString FormName(int form);
 [[nodiscard]] int FormCount();
 
+// The own figure: a word or a picture made of sand.
+inline constexpr auto kOwnForm = 8;
+[[nodiscard]] QString OwnWord();
+void SetOwn(const QString &word, const QString &picture);
+
+// Around the photo of a profile: 0 - nothing, 1 - flying sand,
+// from kProfileFigure on - a turning figure.
+inline constexpr auto kProfileFigure = 2;
+[[nodiscard]] int ProfileSand();
+void SetProfileSand(int mode);
+
+// A click on the photo turns it into sand.
+[[nodiscard]] bool ProfileTouch();
+void SetProfileTouch(bool enabled);
+
+// Grains fly from pressed buttons.
+[[nodiscard]] bool Bursts();
+void SetBursts(bool enabled);
+
 // Interactive sand effects: mouse repulsion, scroll parallax, typing sparks.
 [[nodiscard]] bool InteractiveSand();
 void SetInteractiveSand(bool enabled);
 [[nodiscard]] bool TypingSparks();
 void SetTypingSparks(bool enabled);
+
+// Colours of the interface, they follow the chosen theme.
+[[nodiscard]] QColor Bg();
+[[nodiscard]] QColor Panel();
+[[nodiscard]] QColor Rail();
+[[nodiscard]] QColor Hover();
+[[nodiscard]] QColor Fg();
+[[nodiscard]] QColor Sub();
+[[nodiscard]] QColor Accent();
+[[nodiscard]] QColor OnAccent();
+void Tint(QImage &image);
 
 // Floating rounded panels of the window.
 [[nodiscard]] int Gap();
@@ -66,7 +97,7 @@ void PaintRail(QPainter &p, QRect rect);
 [[nodiscard]] int Bottom();
 [[nodiscard]] int Lead(bool button);
 
-// Messages disappear softly under the header.
+// Messages disappear softly under the header and appear softly in a new chat.
 void Fade(QWidget *scroll);
 
 // Own short words, Russian when Telegram itself is in Russian.
@@ -74,5 +105,25 @@ void Fade(QWidget *scroll);
 
 // A figure of sand in place of the letters, false for tiny sizes.
 bool PaintUserpic(QPainter &p, QRect rect, const QString &name);
+
+// The same figure without the round border, for the large photo.
+[[nodiscard]] QImage SquareUserpic(const QString &name, int pixels);
+void PaintForm(QPainter &p, QRect rect, int form);
+
+// The photo of a profile: sand flies around it, and the photo itself falls
+// into sand and gathers again over the whole header, progress is 0..1.
+void PaintOrbit(QPainter &p, QWidget *widget, QRect circle, double opacity);
+[[nodiscard]] QRect OrbitRect(QRect circle);
+void PaintCrumble(
+	QPainter &p,
+	const QImage &photo,
+	QRect circle,
+	QRect full,
+	double progress);
+
+// Contents of settings and profiles are rounded cards on black.
+[[nodiscard]] int CardSide();
+void Cards(QWidget *inner);
+void RoundPanel(QWidget *widget);
 
 } // namespace Ui::Sand
