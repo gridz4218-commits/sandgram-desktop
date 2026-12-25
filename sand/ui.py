@@ -96,6 +96,10 @@ def apply(root, S, edit):
 
     # The chats list: folders in a pill, rounded rows.
     edit(S('core/core_settings.h'), ('_chatFiltersHorizontal = false;', '_chatFiltersHorizontal = true;'))
+    edit(S('core/core_settings.cpp'), ('	_chatFiltersHorizontal = false;\n', '	_chatFiltersHorizontal = true;\n'))
+    edit(S('dialogs/dialogs_loading_skeleton.cpp'),
+        ('	if (session->api().initialDialogs().current() == Stage::FirstPage) {\n',
+         '	if (session->api().initialDialogs().current() == Stage::FirstPage\n		|| !qEnvironmentVariableIsEmpty("SANDGRAM_DEMO")) {\n'))
     path = S('dialogs/dialogs_widget.cpp')
     edit(path,
         ('CreateChild<Ui::PlainShadow>(raw);\n		shadow->show();\n', 'CreateChild<Ui::PlainShadow>(raw);\n		shadow->hide();\n'),
