@@ -3,6 +3,7 @@ import os, re, shutil, sys
 
 import logo
 import theme
+import ui
 
 here = os.path.dirname(os.path.abspath(__file__))
 root = os.path.join(sys.argv[1], 'Telegram')
@@ -23,27 +24,30 @@ def edit(path, *pairs):
 S = lambda name: os.path.join(src, *name.split('/'))
 for name in ('sand.cpp', 'sand.h'):
     shutil.copy(os.path.join(here, name), S('ui/effects/' + name))
+for name in ('demo.cpp', 'demo.h'):
+    shutil.copy(os.path.join(here, name), S('ui/effects/sand_' + name))
 edit(os.path.join(root, 'CMakeLists.txt'),
-    ('    ui/effects/thanos_effect.cpp\n', '    ui/effects/sand.cpp\n    ui/effects/sand.h\n    ui/effects/thanos_effect.cpp\n'))
+    ('    ui/effects/thanos_effect.cpp\n', '    ui/effects/sand.cpp\n    ui/effects/sand.h\n    ui/effects/sand_demo.cpp\n    ui/effects/sand_demo.h\n    ui/effects/thanos_effect.cpp\n'))
 
 edit(S('core/version.h'),
     ('{53F49750-6209-4FBF-9CA8-7A333C87D1ED}', '{6B0D1E52-3C7A-4F0E-9A41-5A4E44475241}'),
     ('AppName = "Telegram Desktop"_cs', 'AppName = "Sandgram"_cs'),
     ('AppFile = "Telegram"_cs', 'AppFile = "Sandgram"_cs'))
-edit(S('boxes/about_box.cpp'), ('auto result = QString::fromLatin1(AppVersionStr);', 'auto result = u"0.01"_q;'))
+edit(S('boxes/about_box.cpp'), ('auto result = QString::fromLatin1(AppVersionStr);', 'auto result = u"0.03"_q;'))
 edit(os.path.join(root, 'Resources', 'winrc', 'Telegram.rc'),
-    ('FILEVERSION 7,5,4,0', 'FILEVERSION 0,1,0,0'),
-    ('PRODUCTVERSION 7,5,4,0', 'PRODUCTVERSION 0,1,0,0'),
+    ('FILEVERSION 7,5,4,0', 'FILEVERSION 0,3,0,0'),
+    ('PRODUCTVERSION 7,5,4,0', 'PRODUCTVERSION 0,3,0,0'),
     ('"CompanyName", "Telegram FZ-LLC"', '"CompanyName", "woyd"'),
     ('"FileDescription", "Telegram Desktop"', '"FileDescription", "Sandgram"'),
-    ('"FileVersion", "7.5.4.0"', '"FileVersion", "0.01"'),
+    ('"FileVersion", "7.5.4.0"', '"FileVersion", "0.03"'),
     ('"ProductName", "Telegram Desktop"', '"ProductName", "Sandgram"'),
-    ('"ProductVersion", "7.5.4.0"', '"ProductVersion", "0.01"'))
+    ('"ProductVersion", "7.5.4.0"', '"ProductVersion", "0.03"'))
 edit(S('window/main_window.cpp'), ('u"Telegram"_q : user', 'u"Sandgram"_q : user'))
 edit(S('window/window_main_menu.cpp'), ('u"Telegram Desktop"_q', 'u"Sandgram"_q'))
 
 edit(S('core/application.cpp'),
-    ('#include "core/application.h"\n', '#include "core/application.h"\n\n#include "ui/effects/sand.h"\n'),
+    ('#include "core/application.h"\n', '#include "core/application.h"\n\n#include "ui/effects/sand.h"\n#include "ui/effects/sand_demo.h"\n'),
+    ('	processCreatedWindow(_lastActivePrimaryWindow);\n', '	processCreatedWindow(_lastActivePrimaryWindow);\n	Ui::Sand::StartDemo();\n'),
     ('	Ui::StartCachedCorners();\n', '	Ui::StartCachedCorners();\n	Ui::Sand::Start();\n'))
 
 edit(S('window/section_widget.cpp'),
@@ -302,6 +306,8 @@ edit(S('settings/sections/settings_main.cpp'),
      '\t}\n'
      '\tbuilder.addDividerText(rpl::single(\n'
      '\t\tu"Кликай «Фигура песчаного фона» чтобы переключать (Авто / 8 фигур). 3 строки — больше текста в списке чатов."_q));\n'))
+
+ui.apply(root, S, edit)
 
 path = S('window/themes/window_themes_embedded.cpp')
 with open(path, encoding='utf-8', newline='') as f:
