@@ -34,33 +34,10 @@ def apply(root, S, edit):
     def include(path, own):
         edit(path, (f'#include "{own}"\n', f'#include "{own}"\n\n#include "ui/effects/sand.h"\n'))
 
-    # The window: black, with the chats list as a rounded panel.
-    path = S('mainwidget.h')
-    edit(path, ('	const base::unique_qptr<Ui::PlainShadow> _sideShadow;\n',
-        '	const base::unique_qptr<Ui::PlainShadow> _sideShadow;\n	QWidget *_sandFrame = nullptr;\n'))
+    # The window is black, without panels and lines between the columns.
     path = S('mainwidget.cpp')
     include(path, 'mainwidget.h')
     edit(path,
-        ('	if (_dialogs) {\n		setupConnectingWidget();\n',
-         '	if (_dialogs) {\n		_sandFrame = Ui::Sand::CreateFrame(this);\n		setupConnectingWidget();\n'),
-        ('		_dialogs->raiseWithTooltip();\n	}\n',
-         '		_dialogs->raiseWithTooltip();\n	}\n	if (_sandFrame) {\n		_sandFrame->raise();\n	}\n'),
-        ('			_dialogs->setGeometryToLeft(0, 0, dialogsWidth, height());\n		}\n		if (_firstSection) {\n			_firstSection->setGeometryToLeft(0, 0, dialogsWidth, height());\n		}\n',
-         '''			const auto gap = Ui::Sand::Gap();
-			const auto panel = QRect(
-				gap,
-				gap,
-				dialogsWidth - gap,
-				height() - 2 * gap);
-			_dialogs->setGeometryToLeft(panel);
-			if (_firstSection) {
-				_firstSection->setGeometryToLeft(panel);
-			}
-			if (_sandFrame) {
-				_sandFrame->setGeometry(panel);
-			}
-		}
-'''),
         ('				st::lineWidth,\n				shadowHeight);\n		}\n		if (_thirdShadow) {',
          '				0,\n				shadowHeight);\n		}\n		if (_thirdShadow) {'),
         ('''		auto p = QPainter(this);
@@ -74,29 +51,8 @@ def apply(root, S, edit):
 	}
 }
 '''))
-    body(path, 'void MainWidget::updateControlsGeometry() {', swap(
-        ('	refreshResizeAreas();\n', '	if (_sandFrame) {\n		_sandFrame->setVisible(!isOneColumn() && !_showAnimation);\n	}\n	refreshResizeAreas();\n')))
-    body(path, 'void MainWidget::hideAll() {', swap(
-        ('	_history->hide();\n', '	if (_sandFrame) {\n		_sandFrame->hide();\n	}\n	_history->hide();\n')))
-    body(path, 'void MainWidget::showAll() {', lambda t: t[:-2] + '	if (_sandFrame) {\n		_sandFrame->setVisible(!isOneColumn());\n	}\n}\n')
-    wide = '(st::columnMinimalWidthLeft + Ui::Sand::Gap())'
-    edit(path,
-        ('auto minimalNormalWidth = st::columnMinimalWidthLeft\n', f'auto minimalNormalWidth = {wide}\n'),
-        ('layout.dialogsWidth = st::columnMinimalWidthLeft;', f'layout.dialogsWidth = {wide};'))
-    path = S('window/window_session_controller.cpp')
-    include(path, 'window/window_session_controller.h')
-    with open(path, encoding='utf-8', newline='') as f:
-        text = f.read()
-    code = re.sub(r'(?m)^(?!\s*//)(.*)st::columnMinimalWidthLeft', lambda m: m.group(1) + wide, text)
-    if code.count(wide) < 6:
-        sys.exit('Column widths were not found')
-    with open(path, 'w', encoding='utf-8', newline='') as f:
-        f.write(code)
-    edit(path, ('	return st::defaultDialogRow.padding.left()\n', '	return Ui::Sand::Gap()\n		+ st::defaultDialogRow.padding.left()\n'))
 
     # The chats list: folders in a pill, rounded rows.
-    edit(S('core/core_settings.h'), ('_chatFiltersHorizontal = false;', '_chatFiltersHorizontal = true;'))
-    edit(S('core/core_settings.cpp'), ('	_chatFiltersHorizontal = false;\n', '	_chatFiltersHorizontal = true;\n'))
     edit(S('dialogs/dialogs_loading_skeleton.cpp'),
         ('	if (session->api().initialDialogs().current() == Stage::FirstPage) {\n',
          '	if (session->api().initialDialogs().current() == Stage::FirstPage\n		|| !qEnvironmentVariableIsEmpty("SANDGRAM_DEMO")) {\n'))
@@ -144,8 +100,8 @@ def apply(root, S, edit):
     edit(path, ('	auto activeHorizontalShift = 0;\n', ''),
         ('		if (index == activeIndex) {\n			activeHorizontalShift = horizontalShift;\n		}\n', ''))
     edit(S('dialogs/dialogs.style'),
-        ('	height: dialogsRowHeight;\n	padding: margins(10px, 8px, 10px, 8px);\n	photoSize: 46px;\n	nameLeft: 68px;\n	nameTop: 10px;\n	textLeft: 68px;\n',
-         '	height: dialogsRowHeight;\n	padding: margins(14px, 8px, 16px, 8px);\n	photoSize: 46px;\n	nameLeft: 72px;\n	nameTop: 10px;\n	textLeft: 72px;\n'),
+        ('	height: dialogsRowHeight;\n	padding: margins(10px, 8px, 10px, 8px);\n	photoSize: 46px;\n	nameLeft: 68px;\n	nameTop: 10px;\n	textLeft: 68px;\n	textTop: 34px;\n',
+         '	height: dialogsRowHeight;\n	padding: margins(16px, 10px, 18px, 10px);\n	photoSize: 56px;\n	nameLeft: 85px;\n	nameTop: 15px;\n	textLeft: 85px;\n	textTop: 40px;\n'),
         ('dialogsSearchTabs: SettingsSlider(defaultSettingsSlider) {\n	padding: 9px;\n	height: 33px;',
          'dialogsSearchTabs: SettingsSlider(defaultSettingsSlider) {\n	padding: 12px;\n	height: 34px;'),
         ('	strictSkip: 18px;\n	labelTop: 7px;', '	strictSkip: 24px;\n	labelTop: 8px;'))
@@ -165,28 +121,27 @@ def apply(root, S, edit):
         ('		row->paintRipple(p, 0, 0, context.width, &ripple->c);\n	}\n\n	if (flags & Flag::SavedMessages) {',
          '		row->paintRipple(p, 0, 0, context.width, &ripple->c);\n		p.restore();\n	}\n\n	if (flags & Flag::SavedMessages) {'))
 
-    # The bar above the messages: a floating pill.
-    path = S('history/view/history_view_top_bar_widget.cpp')
-    include(path, 'history/view/history_view_top_bar_widget.h')
-    edit(path,
-        ('	setAttribute(Qt::WA_OpaquePaintEvent);\n', ''),
-        ('		setAttribute(Qt::WA_OpaquePaintEvent, !_animatingMode);\n', ''),
-        ('	p.fillRect(QRect(0, 0, width(), st::topBarHeight), st::topBarBg);\n',
-         '''	const auto bar = QRect(0, 0, width(), st::topBarHeight);
-	if (rootChatsListBar() || communityChatsListBar()) {
-		p.fillRect(bar, st::dialogsBg);
-	} else {
-		Ui::Sand::PaintPill(p, bar);
-	}
-'''),
-        ('	_rightTaken = 0;\n	if (rootChatsListBar()',
-         '	_rightTaken = (rootChatsListBar() || communityChatsListBar())\n		? 0\n		: Ui::Sand::Gap();\n	if (rootChatsListBar()'))
-
     # Usual chats: the bar, the messages field and the buttons.
     path = S('history/history_widget.cpp')
     body(path, 'void HistoryWidget::moveFieldControls() {', swap(
         ('	auto buttonsBottom = bottom - _attachToggle->height();\n	auto left = st::historySendRight;\n',
-         '	const auto gap = Ui::Sand::Gap();\n	bottom -= gap;\n	auto buttonsBottom = bottom - _attachToggle->height();\n	auto left = gap + st::historySendRight;\n'),
+         '	const auto gap = Ui::Sand::Side(width());\n	bottom -= Ui::Sand::Bottom();\n	auto buttonsBottom = bottom - _attachToggle->height();\n	auto left = gap;\n	const auto pillLeft = gap + _attachToggle->width() + Ui::Sand::Gap();\n'),
+        ('''	if (_botMenu) {
+		const auto skip = st::historyBotMenuSkip;
+		_botMenu->moveToLeft(left + skip, buttonsBottom + skip);
+		left += skip + _botMenu->width();
+	}
+	if (_replaceMedia) {''', '''	if (_replaceMedia) {'''),
+        ('''	_attachToggle->moveToLeft(left, buttonsBottom);
+	left += _attachToggle->width();
+''', '''	_attachToggle->moveToLeft(left, buttonsBottom);
+	left = pillLeft + Ui::Sand::Lead(_botMenu || _sendAs);
+	if (_botMenu) {
+		const auto skip = st::historyBotMenuSkip;
+		_botMenu->moveToLeft(left + skip, buttonsBottom + skip);
+		left += skip + _botMenu->width();
+	}
+'''),
         ('	auto right = st::historySendRight;\n', '	auto right = gap + st::historySendRight;\n'),
         ('_voiceRecordBar->moveToLeft(0, ', '_voiceRecordBar->moveToLeft(gap, '),
         ('	_fieldBarCancel->moveToRight(\n		0,\n', '	_fieldBarCancel->moveToRight(\n		gap,\n'),
@@ -211,28 +166,32 @@ def apply(root, S, edit):
 		st::historySendSize.height() / 2);
 ''')))
     body(path, 'void HistoryWidget::updateFieldSize() {', swap(
-        ('	auto fieldWidth = width()\n', '	const auto gap = Ui::Sand::Gap();\n	auto fieldWidth = width() - 2 * gap\n'),
-        ('_fieldDisabled->resize(width(), ', '_fieldDisabled->resize(width() - 2 * gap, ')))
+        ('	auto fieldWidth = width()\n', '	const auto gap = Ui::Sand::Side(width());\n	auto fieldWidth = width()\n		- 2 * gap\n		- Ui::Sand::Gap()\n		- Ui::Sand::Lead(_botMenu || _sendAs)\n'),
+        ('_fieldDisabled->resize(width(), ', '_fieldDisabled->resize(width() - 2 * gap - _attachToggle->width() - Ui::Sand::Gap(), ')))
     body(path, 'void HistoryWidget::updateControlsGeometry() {', swap(
         ('	_topBar->resizeToWidth(width);\n	_topBar->moveToLeft(0, 0);\n',
-         '	const auto gap = Ui::Sand::Gap();\n	_topBar->resizeToWidth(width - 2 * gap);\n	_topBar->moveToLeft(gap, gap);\n'),
+         '	const auto gap = Ui::Sand::Side(width);\n	_topBar->resizeToWidth(width);\n	_topBar->moveToLeft(0, 0);\n'),
         ('	const auto innerWidth = width - tabsLeftSkip;\n', '	const auto innerWidth = width - tabsLeftSkip - 2 * gap;\n'),
         ('	_voiceRecordBar->resizeToWidth(width);\n', '	_voiceRecordBar->resizeToWidth(width - 2 * gap);\n'),
         ('	_topBars->move(tabsLeftSkip, ', '	_topBars->move(tabsLeftSkip + gap, '),
         ('		scrollAreaTop - _topBars->y() + st::lineWidth);\n',
-         '		scrollAreaTop - _topBars->y() + st::lineWidth);\n	Ui::Sand::RoundWidget(_topBars.get(), 2 * gap);\n'),
+         '		scrollAreaTop - _topBars->y() + st::lineWidth);\n	Ui::Sand::RoundWidget(_topBars.get(), 2 * Ui::Sand::Gap());\n	Ui::Sand::Fade(_scroll.data());\n'),
         ('		width - topShadowLeft - topShadowRight,\n		st::lineWidth);', '		width - topShadowLeft - topShadowRight,\n		0);')))
     body(path, 'void HistoryWidget::updateHistoryGeometry(', swap(
-        ('	if (isChoosingTheme()) {\n', '	if (!isChoosingTheme()) {\n		newScrollHeight -= Ui::Sand::Gap();\n	}\n	if (isChoosingTheme()) {\n')))
+        ('	if (isChoosingTheme()) {\n', '	if (!isChoosingTheme()) {\n		newScrollHeight -= Ui::Sand::Bottom() + Ui::Sand::Gap() / 2;\n	}\n	if (isChoosingTheme()) {\n')))
     body(path, 'int HistoryWidget::computeMaxFieldHeight() const {', swap(
-        ('		- _topBar->height()\n', '		- _topBar->height()\n		- 2 * Ui::Sand::Gap()\n')))
+        ('		- _topBar->height()\n', '		- _topBar->height()\n		- 2 * Ui::Sand::Bottom()\n')))
     def field(text):
         head = '	p.fillRect(myrtlrect(0, backy, width(), backh), st::historyReplyBg);\n'
         a = text.index(head)
         rest = text[a + len(head):].replace('width()', 'fullWidth').replace('_fieldBarCancel->fullWidth', '_fieldBarCancel->width()')
         rest = re.sub(r'(\w+(?:\.|->))fullWidth', r'\1width()', rest)
-        return text[:a] + '''	const auto gap = Ui::Sand::Gap();
-	const auto fullWidth = width() - 2 * gap;
+        return text[:a] + '''	const auto side = Ui::Sand::Side(width());
+	if (!_attachToggle->isHidden()) {
+		Ui::Sand::PaintCircle(p, _attachToggle->geometry());
+	}
+	const auto gap = side + _attachToggle->width() + Ui::Sand::Gap();
+	const auto fullWidth = width() - gap - side;
 	Ui::Sand::PaintPill(
 		p,
 		myrtlrect(gap, backy, fullWidth, backh),
@@ -267,17 +226,21 @@ def apply(root, S, edit):
     path = S('history/view/controls/history_view_compose_search.cpp')
     include(path, 'history/view/controls/history_view_compose_search.h')
     edit(path,
-        ('	moveToLeft(0, 0);\n', '	moveToLeft(Ui::Sand::Gap(), Ui::Sand::Gap());\n'),
         ('''		auto p = QPainter(this);
 		p.fillRect(r, st::dialogsBg);
 	}, lifetime());
 
 	_select->''', '''		auto p = QPainter(this);
-		Ui::Sand::PaintPill(p, rect(), st::topBarHeight / 2);
+		p.fillRect(rect(), Qt::black);
+		const auto gap = Ui::Sand::Gap();
+		Ui::Sand::PaintPill(p, QRect(
+			gap,
+			(st::sandTopBarHeight - st::topBarHeight) / 2,
+			width() - 2 * gap,
+			st::topBarHeight));
 	}, lifetime());
 
 	_select->'''),
-        ('	resize(parentWidget()->width(), height);', '	resize(parentWidget()->width() - 2 * Ui::Sand::Gap(), height);'),
         ('			geometry.width(),\n			st::lineWidth);', '			geometry.width(),\n			0);'),
         ('		auto p = QPainter(parent);\n		p.fillRect(r, st::dialogsBg);\n', '		auto p = QPainter(parent);\n'),
         ('		resize(r.width(), height);\n		moveToLeft(0, r.height() - height);\n',
