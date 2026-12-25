@@ -58,7 +58,31 @@ if (-not $p.HasExited) {
   Tap 500 595; Start-Sleep 2; Shot 'phone'
   $p.Refresh(); "alive: $(-not $p.HasExited), $([int]($p.WorkingSet64 / 1MB)) MB, processor $([int]$p.TotalProcessorTime.TotalSeconds) s"
 }
-Get-ChildItem "$env:RUNNER_TEMP\sgdata" -Filter *.txt | ForEach-Object { "--- $($_.Name)"; Get-Content $_.FullName -Tail 40 }
+# Example chats without any account, the network is closed for this run.
+if (-not $p.HasExited) { Stop-Process $p; $p.WaitForExit() }
+New-NetFirewallRule -DisplayName sgdemo -Direction Outbound -Program (Resolve-Path $Exe).Path -Action Block | Out-Null
+$env:SANDGRAM_DEMO = '1'
+New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\sgdemo" | Out-Null
+$chats = Start-Process $ff -NoNewWindow -PassThru -ArgumentList '-y', '-loglevel', 'error', '-f', 'gdigrab', '-framerate', '30', '-draw_mouse', '1', '-offset_x', '8', '-offset_y', '2', '-video_size', '984x690', '-i', 'desktop', '-t', '46', '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '14', '-pix_fmt', 'yuv420p', (Join-Path $Out 'chats.mp4')
+$p = Start-Process $Exe -ArgumentList '-workdir', "$env:RUNNER_TEMP\sgdemo\" -PassThru
+foreach ($i in 1..40) { Start-Sleep 1; $p.Refresh(); if ($p.HasExited) { "demo exited with code $($p.ExitCode)"; break }; if ($p.MainWindowHandle -ne 0) { break } }
+if (-not $p.HasExited) {
+  [void][W]::MoveWindow($p.MainWindowHandle, 0, 0, 1000, 700, $true)
+  [void][W]::SetForegroundWindow($p.MainWindowHandle)
+  Start-Sleep 5; Shot 'chat'
+  foreach ($i in 0..60) { [void][W]::SetCursorPos(480 + $i * 7, 420 - $i * 4); Start-Sleep -Milliseconds 16 }
+  Shot 'chat_mouse'
+  Tap 180 260; Start-Sleep -Milliseconds 500; Shot 'chat_change'
+  Start-Sleep 2; Shot 'chat_second'
+  Tap 180 200; Start-Sleep 2; Tap 640 660
+  foreach ($c in 'sandgram'.ToCharArray()) { [System.Windows.Forms.SendKeys]::SendWait([string]$c); Start-Sleep -Milliseconds 110 }
+  Shot 'typing'
+  [System.Windows.Forms.SendKeys]::SendWait('{ENTER}'); Start-Sleep -Milliseconds 500; Shot 'sent'
+  Start-Sleep 2; Tap 34 60; Start-Sleep 2; Shot 'menu'
+  $p.Refresh(); "demo alive: $(-not $p.HasExited), $([int]($p.WorkingSet64 / 1MB)) MB, processor $([int]$p.TotalProcessorTime.TotalSeconds) s"
+}
+Get-ChildItem "$env:RUNNER_TEMP\sgdata", "$env:RUNNER_TEMP\sgdemo" -Filter *.txt | ForEach-Object { "--- $($_.Name)"; Get-Content $_.FullName -Tail 40 }
 [void]$film.WaitForExit(60000)
+[void]$chats.WaitForExit(60000)
 if (-not $p.HasExited) { Stop-Process $p }
 exit 0
