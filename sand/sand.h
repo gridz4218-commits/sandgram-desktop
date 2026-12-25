@@ -6,6 +6,7 @@ License: GPL-3.0-or-later with OpenSSL exception, same as Telegram Desktop.
 
 #include <QtCore/QRect>
 #include <QtCore/QSize>
+#include <QtCore/QString>
 #include <functional>
 
 class QObject;
@@ -33,5 +34,17 @@ void Pulse(QWidget *widget);
 [[nodiscard]] bool ThreeLineChatList();
 void SetThreeLineChatList(bool enabled);
 void OnChatListLinesChanged(QObject *context, std::function<void()> callback);
+
+// Manual sand background figure: -1 = Auto (per chat), 0..7 = fixed form.
+[[nodiscard]] int ForcedForm();
+void SetForcedForm(int form);
+[[nodiscard]] QString FormName(int form);
+[[nodiscard]] int FormCount();
+
+// Interactive sand effects: mouse repulsion, scroll parallax, typing sparks.
+[[nodiscard]] bool InteractiveSand();
+void SetInteractiveSand(bool enabled);
+[[nodiscard]] bool TypingSparks();
+void SetTypingSparks(bool enabled);
 
 } // namespace Ui::Sand

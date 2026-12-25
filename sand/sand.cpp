@@ -18,8 +18,13 @@ License: GPL-3.0-or-later with OpenSSL exception, same as Telegram Desktop.
 #include <QtCore/QSettings>
 #include <QtCore/QTimer>
 #include <QtGui/QImage>
+#include <QtGui/QKeyEvent>
 #include <QtGui/QMouseEvent>
 #include <QtGui/QPainter>
+#include <QtGui/QWheelEvent>
+#include <QtWidgets/QLineEdit>
+#include <QtWidgets/QPlainTextEdit>
+#include <QtWidgets/QTextEdit>
 #include <QtWidgets/QWidget>
 
 #include <algorithm>
@@ -211,9 +216,12 @@ struct Scene {
 	QSize size;
 	QElapsedTimer morph;
 	QElapsedTimer wave;
+	QPointF pointer;
+	float scrollOffset = 0.f;
 	quint64 chat = 0;
 	int from = 0;
 	int to = 0;
+	bool hasPointer = false;
 	bool started = false;
 	bool dirty = true;
 	bool scheduled = false;
@@ -265,6 +273,12 @@ void Render(Scene &scene, QSize size, qreal ratio) {
 	const auto scale = std::min(w, h) * 0.38f;
 	const auto front = wave * 2.4f;
 	const auto force = (wave < 1.f) ? (1.f - wave) * 0.09f : 0.f;
+	const auto interactive = Enabled() && InteractiveSand();
+	const auto usePointer = interactive && scene.hasPointer;
+	const auto pxMouse = float(scene.pointer.x() * ratio);
+	const auto pyMouse = float(scene.pointer.y() * ratio);
+	const auto mouseRadius = std::max(72.f, std::min(w, h) * 0.22f);
+	const auto scrollShift = interactive ? scene.scrollOffset : 0.f;
 	for (auto i = 0; i != kGrains; ++i) {
 		const auto seed = float((i * 7919) % kGrains) / kGrains;
 		const auto t = std::clamp(morph * 1.5f - seed * 0.5f, 0.f, 1.f);
@@ -283,6 +297,9 @@ void Render(Scene &scene, QSize size, qreal ratio) {
 		if (light <= 0.f) {
 			continue;
 		}
+		if (scrollShift != 0.f) {
+			y += scrollShift * (0.4f + seed * 0.6f);
+		}
 		if (force > 0.f) {
 			const auto px = x, py = y - 1.1f;
 			const auto distance = std::hypot(px, py) + 0.001f;
@@ -292,11 +309,30 @@ void Render(Scene &scene, QSize size, qreal ratio) {
 			y += py / distance * push * force;
 			light *= 1.f + push * (1.f - wave) * 1.5f;
 		}
+		auto drawX = w / 2.f + x * scale;
+		auto drawY = h / 2.f + y * scale;
+		if (usePointer) {
+			const auto dx = drawX - pxMouse;
+			const auto dy = drawY - pyMouse;
+			const auto dist = std::hypot(dx, dy);
+			if (dist > 0.5f && dist < mouseRadius) {
+				const auto k = 1.f - dist / mouseRadius;
+				const auto push = k * k * 28.f * float(ratio);
+				drawX += (dx / dist) * push;
+				drawY += (dy / dist) * push;
+				light *= 1.f + k * 0.85f;
+			}
+		}
 		PutGrain(
 			scene.cache,
-			w / 2.f + x * scale,
-			h / 2.f + y * scale,
+			drawX,
+			drawY,
 			std::min(light * 0.9f, 1.f));
+	}
+	if (std::abs(scene.scrollOffset) > 0.002f) {
+		scene.scrollOffset *= 0.86f;
+	} else {
+		scene.scrollOffset = 0.f;
 	}
 	scene.cache.setDevicePixelRatio(ratio);
 	scene.size = size;
@@ -398,19 +434,113 @@ void Burst::paintEvent(QPaintEvent *) {
 	}
 }
 
+class TypingSpark final : public QWidget {
+public:
+	TypingSpark(QWidget *window, QPoint center);
+
+protected:
+	void paintEvent(QPaintEvent *e) override;
+
+private:
+	struct Piece {
+		QPointF from;
+		QPointF to;
+		float light = 0.f;
+		float size = 1.f;
+	};
+	std::vector<Piece> _pieces;
+	QElapsedTimer _time;
+	QTimer _timer;
+};
+
+TypingSpark::TypingSpark(QWidget *window, QPoint center) : QWidget(window) {
+	constexpr auto kRadius = 38;
+	setAttribute(Qt::WA_TransparentForMouseEvents);
+	setAttribute(Qt::WA_NoSystemBackground);
+	setAttribute(Qt::WA_DeleteOnClose);
+	setFocusPolicy(Qt::NoFocus);
+	setGeometry(
+		center.x() - kRadius,
+		center.y() - kRadius,
+		kRadius * 2,
+		kRadius * 2);
+
+	auto &random = *QRandomGenerator::global();
+	const auto r = [&] { return random.generateDouble(); };
+	const auto count = 16 + int(r() * 8);
+	_pieces.reserve(count);
+	const auto origin = QPointF(kRadius, kRadius);
+	for (auto i = 0; i != count; ++i) {
+		const auto angle = -3.14159 * 0.95 + r() * 3.14159 * 0.9;
+		const auto speed = 8. + r() * r() * 26.;
+		_pieces.push_back({
+			origin + QPointF((r() - 0.5) * 4., (r() - 0.5) * 8.),
+			origin + QPointF(
+				std::cos(angle) * speed,
+				std::sin(angle) * speed - 6.),
+			float(0.55 + r() * 0.45),
+			float(0.9 + r() * 0.9),
+		});
+	}
+	_time.start();
+	_timer.setInterval(kFrameMs);
+	_timer.callOnTimeout(this, [this] {
+		if (_time.elapsed() >= 380) {
+			_timer.stop();
+			close();
+		} else {
+			update();
+		}
+	});
+	_timer.start();
+	show();
+	raise();
+}
+
+void TypingSpark::paintEvent(QPaintEvent *) {
+	const auto t = Progress(_time, 380);
+	const auto way = 1.f - (1.f - t) * (1.f - t);
+	auto p = QPainter(this);
+	p.setRenderHint(QPainter::Antialiasing);
+	p.setPen(Qt::NoPen);
+	for (const auto &piece : _pieces) {
+		p.setBrush(QColor(255, 255, 255, int(240 * piece.light * (1.f - t))));
+		const auto pos = piece.from + (piece.to - piece.from) * way;
+		p.drawEllipse(pos, piece.size * 0.75, piece.size * 0.75);
+	}
+}
+
 class Watcher final : public QObject {
 public:
 	using QObject::QObject;
 
 protected:
 	bool eventFilter(QObject *object, QEvent *e) override {
-		if (e->type() == QEvent::MouseButtonPress && Enabled()) {
+		if (!Enabled()) {
+			return false;
+		}
+		const auto type = e->type();
+		if (type == QEvent::MouseButtonPress) {
 			pressed(object, static_cast<QMouseEvent*>(e));
+		} else if (type == QEvent::MouseMove) {
+			if (InteractiveSand()) {
+				moved(static_cast<QMouseEvent*>(e));
+			}
+		} else if (type == QEvent::Wheel) {
+			if (InteractiveSand()) {
+				scrolled(object, static_cast<QWheelEvent*>(e));
+			}
+		} else if (type == QEvent::KeyPress) {
+			if (TypingSparks()) {
+				typed(object, static_cast<QKeyEvent*>(e));
+			}
 		}
 		return false;
 	}
 
 private:
+	QElapsedTimer _lastSpark;
+
 	void pressed(QObject *object, QMouseEvent *e) {
 #ifndef SAND_TEST
 		const auto button = dynamic_cast<Ui::AbstractButton*>(object);
@@ -434,6 +564,104 @@ private:
 			window,
 			QRect(widget->mapTo(window, QPoint()), widget->size()),
 			small);
+	}
+
+	void moved(QMouseEvent *e) {
+		const auto globalPos = e->globalPosition().toPoint();
+		auto &list = Scenes();
+		for (const auto &scene : list) {
+			if (!scene->widget || !scene->widget->isVisible()) {
+				continue;
+			}
+			const auto local = QPointF(scene->widget->mapFromGlobal(globalPos));
+			const auto inside = scene->widget->rect().contains(local.toPoint());
+			if (!inside) {
+				if (scene->hasPointer) {
+					scene->hasPointer = false;
+					scene->dirty = true;
+					scene->widget->update();
+				}
+				continue;
+			}
+			if (!scene->hasPointer
+				|| std::hypot(
+					local.x() - scene->pointer.x(),
+					local.y() - scene->pointer.y()) >= 3.0) {
+				scene->pointer = local;
+				scene->hasPointer = true;
+				scene->dirty = true;
+				if (!scene->scheduled) {
+					scene->scheduled = true;
+					QWidget *w = scene->widget;
+					QTimer::singleShot(kFrameMs, w, [w] {
+						SceneFor(w).scheduled = false;
+						w->update();
+					});
+				}
+			}
+		}
+	}
+
+	void scrolled(QObject *object, QWheelEvent *e) {
+		const auto widget = qobject_cast<QWidget*>(object);
+		if (!widget) {
+			return;
+		}
+		const auto window = widget->window();
+		const auto dy = float(e->angleDelta().y());
+		if (!window || std::abs(dy) < 1.f) {
+			return;
+		}
+		const auto kick = std::clamp(dy / 1200.f, -0.14f, 0.14f);
+		for (const auto &scene : Scenes()) {
+			if (!scene->widget
+				|| !scene->widget->isVisible()
+				|| scene->widget->window() != window) {
+				continue;
+			}
+			scene->scrollOffset = std::clamp(
+				scene->scrollOffset + kick,
+				-0.35f,
+				0.35f);
+			scene->dirty = true;
+			if (!scene->scheduled) {
+				scene->scheduled = true;
+				QWidget *w = scene->widget;
+				QTimer::singleShot(kFrameMs, w, [w] {
+					SceneFor(w).scheduled = false;
+					w->update();
+				});
+			}
+		}
+	}
+
+	void typed(QObject *object, QKeyEvent *e) {
+		if (e->text().isEmpty() && e->key() != Qt::Key_Backspace) {
+			return;
+		}
+		if (_lastSpark.isValid() && _lastSpark.elapsed() < 28) {
+			return;
+		}
+		auto widget = qobject_cast<QWidget*>(object);
+		if (!widget || !widget->isVisible()) {
+			return;
+		}
+		const auto window = widget->window();
+		if (!window || window == widget) {
+			return;
+		}
+		QPoint caret;
+		if (auto te = qobject_cast<QTextEdit*>(widget)) {
+			caret = te->viewport()->mapTo(window, te->cursorRect().center());
+		} else if (auto pte = qobject_cast<QPlainTextEdit*>(widget)) {
+			caret = pte->viewport()->mapTo(window, pte->cursorRect().center());
+		} else if (auto le = qobject_cast<QLineEdit*>(widget)) {
+			caret = le->mapTo(window, QPoint(std::min(le->width() - 12, std::max(12, le->cursorPosition() * 7)), le->height() / 2));
+		} else {
+			return;
+		}
+		_lastSpark.start();
+		new TypingSpark(window, caret);
 	}
 
 };
@@ -461,10 +689,13 @@ void PaintBackground(
 		return;
 	}
 	auto &scene = SceneFor(widget);
-	if (!scene.started || scene.chat != chat) {
-		const auto form = chat ? int((chat % 1000003) % kForms) : 0;
-		scene.from = scene.started ? scene.to : ((form + 1) % kForms);
-		scene.to = form;
+	const auto forced = ForcedForm();
+	const auto targetForm = (forced >= 0 && forced < kForms)
+		? forced
+		: (chat ? int((chat % 1000003) % kForms) : 0);
+	if (!scene.started || scene.chat != chat || scene.to != targetForm) {
+		scene.from = scene.started ? scene.to : ((targetForm + 1) % kForms);
+		scene.to = targetForm;
 		scene.chat = chat;
 		scene.started = true;
 		scene.dirty = true;
@@ -477,7 +708,8 @@ void PaintBackground(
 	}
 	const auto ratio = widget->devicePixelRatioF();
 	const auto moving = (Progress(scene.morph, kMorphMs) < 1.f)
-		|| (Progress(scene.wave, kWaveMs) < 1.f);
+		|| (Progress(scene.wave, kWaveMs) < 1.f)
+		|| (std::abs(scene.scrollOffset) > 0.003f);
 	if (moving
 		|| scene.dirty
 		|| scene.size != fill
@@ -563,6 +795,126 @@ void OnChatListLinesChanged(QObject *context, std::function<void()> callback) {
 		return;
 	}
 	LinesListeners().push_back({ context, std::move(callback) });
+}
+
+namespace {
+
+int &ForcedFormState() {
+	static bool loaded = false;
+	static int value = -1;
+	if (!loaded) {
+		loaded = true;
+		value = std::clamp(
+			QSettings(QStringLiteral("woyd"), QStringLiteral("Sandgram"))
+				.value(QStringLiteral("forcedForm"), -1)
+				.toInt(),
+			-1,
+			kForms - 1);
+	}
+	return value;
+}
+
+bool &InteractiveSandState() {
+	static bool loaded = false;
+	static bool value = true;
+	if (!loaded) {
+		loaded = true;
+		value = QSettings(QStringLiteral("woyd"), QStringLiteral("Sandgram"))
+			.value(QStringLiteral("interactiveSand"), true)
+			.toBool();
+	}
+	return value;
+}
+
+bool &TypingSparksState() {
+	static bool loaded = false;
+	static bool value = true;
+	if (!loaded) {
+		loaded = true;
+		value = QSettings(QStringLiteral("woyd"), QStringLiteral("Sandgram"))
+			.value(QStringLiteral("typingSparks"), true)
+			.toBool();
+	}
+	return value;
+}
+
+} // namespace
+
+int ForcedForm() {
+	return ForcedFormState();
+}
+
+void SetForcedForm(int form) {
+	const auto clamped = std::clamp(form, -1, kForms - 1);
+	auto &state = ForcedFormState();
+	if (state == clamped) {
+		return;
+	}
+	state = clamped;
+	QSettings(QStringLiteral("woyd"), QStringLiteral("Sandgram"))
+		.setValue(QStringLiteral("forcedForm"), clamped);
+	for (const auto &scene : Scenes()) {
+		if (!scene->widget) {
+			continue;
+		}
+		scene->dirty = true;
+		scene->widget->update();
+	}
+}
+
+QString FormName(int form) {
+	switch (form) {
+	case 0: return QStringLiteral("Black hole");
+	case 1: return QStringLiteral("Galaxy");
+	case 2: return QStringLiteral("Planet");
+	case 3: return QStringLiteral("Flower");
+	case 4: return QStringLiteral("Torus");
+	case 5: return QStringLiteral("Funnel");
+	case 6: return QStringLiteral("Knot");
+	case 7: return QStringLiteral("Eclipse");
+	default: return QStringLiteral("Авто (по чату)");
+	}
+}
+
+int FormCount() {
+	return kForms;
+}
+
+bool InteractiveSand() {
+	return InteractiveSandState();
+}
+
+void SetInteractiveSand(bool enabled) {
+	auto &state = InteractiveSandState();
+	if (state == enabled) {
+		return;
+	}
+	state = enabled;
+	QSettings(QStringLiteral("woyd"), QStringLiteral("Sandgram"))
+		.setValue(QStringLiteral("interactiveSand"), enabled);
+	for (const auto &scene : Scenes()) {
+		if (!scene->widget) {
+			continue;
+		}
+		scene->hasPointer = false;
+		scene->scrollOffset = 0.f;
+		scene->dirty = true;
+		scene->widget->update();
+	}
+}
+
+bool TypingSparks() {
+	return TypingSparksState();
+}
+
+void SetTypingSparks(bool enabled) {
+	auto &state = TypingSparksState();
+	if (state == enabled) {
+		return;
+	}
+	state = enabled;
+	QSettings(QStringLiteral("woyd"), QStringLiteral("Sandgram"))
+		.setValue(QStringLiteral("typingSparks"), enabled);
 }
 
 } // namespace Ui::Sand
