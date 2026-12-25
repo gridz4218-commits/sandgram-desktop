@@ -55,7 +55,22 @@ void PaintSelected(QPainter &p, QRect rect, bool pill = false);
 void PaintRow(QPainter &p, QRect rect, const QColor &color);
 void ClipRow(QPainter &p, QRect rect);
 void RoundWidget(QWidget *widget, int radius);
-[[nodiscard]] QWidget *CreateFrame(QWidget *parent);
+void PaintPanel(QPainter &p, QRect rect, const QColor &color, int radius = 0);
+void PaintCircle(QPainter &p, QRect rect, const QColor &color);
+void PaintCircle(QPainter &p, QRect rect);
+void PaintRail(QPainter &p, QRect rect);
+
+// Margins of the messages field: from the sides, from the bottom and
+// from the round border of the field to the text.
+[[nodiscard]] int Side(int width);
+[[nodiscard]] int Bottom();
+[[nodiscard]] int Lead(bool button);
+
+// Messages disappear softly under the header.
+void Fade(QWidget *scroll);
+
+// Own short words, Russian when Telegram itself is in Russian.
+[[nodiscard]] QString Word(const char *english, const char *russian);
 
 // A figure of sand in place of the letters, false for tiny sizes.
 bool PaintUserpic(QPainter &p, QRect rect, const QString &name);
