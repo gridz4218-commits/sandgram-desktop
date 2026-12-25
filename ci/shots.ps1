@@ -17,6 +17,10 @@ public static class W {
 New-Item -ItemType Directory -Force $Out, "$env:RUNNER_TEMP\sgdata" | Out-Null
 $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
 "screen $screen"
+python -m pip install -q imageio-ffmpeg
+$ff = python -c "import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())"
+$film = Start-Process $ff -NoNewWindow -PassThru -ArgumentList '-y', '-loglevel', 'error', '-f', 'gdigrab', '-framerate', '30', '-draw_mouse', '1', '-offset_x', '8', '-offset_y', '2', '-video_size', '984x690', '-i', 'desktop', '-t', '44', '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '14', '-pix_fmt', 'yuv420p', (Join-Path $Out 'film.mp4')
+Start-Sleep 2
 $p = Start-Process $Exe -ArgumentList '-workdir', "$env:RUNNER_TEMP\sgdata\" -PassThru
 $n = 0
 function Shot($label) {
@@ -46,12 +50,15 @@ if (-not $p.HasExited) {
   Start-Sleep -Milliseconds 60; Shot 'press_1'
   Start-Sleep -Milliseconds 60; Shot 'press_2'
   Start-Sleep -Milliseconds 120; Shot 'press_3'
-  Start-Sleep 9; Shot 'login'
+  Start-Sleep 5; Shot 'login'
+  Tap 34 52; Start-Sleep 3; Shot 'back'
+  Tap 500 472; Start-Sleep 3
   Tap 940 52; Start-Sleep 3; Shot 'settings'
-  [void][W]::SetCursorPos(500, 400); Wheel 6; Start-Sleep 1; Shot 'settings_down'
-  Tap 500 300; Start-Sleep 2; Shot 'settings_open'
+  [void][W]::SetCursorPos(500, 400); Wheel 6; Start-Sleep 2; Shot 'settings_down'
+  Tap 500 595; Start-Sleep 2; Shot 'phone'
   $p.Refresh(); "alive: $(-not $p.HasExited), $([int]($p.WorkingSet64 / 1MB)) MB, processor $([int]$p.TotalProcessorTime.TotalSeconds) s"
 }
 Get-ChildItem "$env:RUNNER_TEMP\sgdata" -Filter *.txt | ForEach-Object { "--- $($_.Name)"; Get-Content $_.FullName -Tail 40 }
+[void]$film.WaitForExit(60000)
 if (-not $p.HasExited) { Stop-Process $p }
 exit 0
