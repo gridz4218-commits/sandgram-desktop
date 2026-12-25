@@ -165,7 +165,8 @@ historyMessagesTTL'''),
 
     # Folders: only round icons, the chosen one is white.
     path = lib('widgets/side_bar_button.cpp')
-    edit(path, ('void SideBarButton::paintEvent(QPaintEvent *e) {\n	auto p = QPainter(this);\n	const auto clip = e->rect();\n',
+    edit(path, ('#include "ui/widgets/side_bar_button.h"\n', '#include "ui/widgets/side_bar_button.h"\n\n#include "styles/palette.h"\n'),
+        ('void SideBarButton::paintEvent(QPaintEvent *e) {\n	auto p = QPainter(this);\n	const auto clip = e->rect();\n',
         '''void SideBarButton::paintEvent(QPaintEvent *e) {
 	auto p = QPainter(this);
 	const auto clip = e->rect();
