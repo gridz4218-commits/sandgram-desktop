@@ -40,10 +40,16 @@ if (-not $p.HasExited) {
   [void][W]::SetForegroundWindow($p.MainWindowHandle)
   Start-Sleep -Milliseconds 300; Shot 'first'
   Start-Sleep 4; Shot 'start'
-  [void][W]::SetCursorPos([int]($w / 2), [int]($h * 0.674)); Start-Sleep 1; Shot 'hover'
-  [W]::mouse_event(2, 0, 0, 0, 0); [W]::mouse_event(4, 0, 0, 0, 0)
-  Start-Sleep -Milliseconds 250; Shot 'press'
-  Start-Sleep 8; Shot 'login'
+  function Tap($x, $y) { [void][W]::SetCursorPos($x, $y); Start-Sleep -Milliseconds 400; [W]::mouse_event(2, 0, 0, 0, 0); [W]::mouse_event(4, 0, 0, 0, 0) }
+  function Wheel($n) { foreach ($i in 1..$n) { [W]::mouse_event(0x800, 0, 0, -120, 0); Start-Sleep -Milliseconds 60 } }
+  Tap 500 472
+  Start-Sleep -Milliseconds 60; Shot 'press_1'
+  Start-Sleep -Milliseconds 60; Shot 'press_2'
+  Start-Sleep -Milliseconds 120; Shot 'press_3'
+  Start-Sleep 9; Shot 'login'
+  Tap 940 52; Start-Sleep 3; Shot 'settings'
+  [void][W]::SetCursorPos(500, 400); Wheel 6; Start-Sleep 1; Shot 'settings_down'
+  Tap 500 300; Start-Sleep 2; Shot 'settings_open'
   $p.Refresh(); "alive: $(-not $p.HasExited), $([int]($p.WorkingSet64 / 1MB)) MB, processor $([int]$p.TotalProcessorTime.TotalSeconds) s"
 }
 Get-ChildItem "$env:RUNNER_TEMP\sgdata" -Filter *.txt | ForEach-Object { "--- $($_.Name)"; Get-Content $_.FullName -Tail 40 }
