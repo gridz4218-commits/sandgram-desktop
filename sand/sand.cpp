@@ -5,6 +5,7 @@ License: GPL-3.0-or-later with OpenSSL exception, same as Telegram Desktop.
 #include "ui/effects/sand.h"
 
 #ifndef SAND_TEST
+#include "lang/lang_keys.h"
 #include "ui/abstract_button.h"
 #include "ui/power_saving.h"
 #include "ui/style/style_core_scale.h"
@@ -23,6 +24,7 @@ License: GPL-3.0-or-later with OpenSSL exception, same as Telegram Desktop.
 #include <QtGui/QMouseEvent>
 #include <QtGui/QPainter>
 #include <QtGui/QPainterPath>
+#include <QtGui/QLinearGradient>
 #include <QtGui/QPaintEvent>
 #include <QtGui/QRegion>
 #include <QtGui/QWheelEvent>
@@ -297,9 +299,20 @@ void Render(Scene &scene, QSize size, qreal ratio) {
 	const auto w = float(pixels.width()), h = float(pixels.height());
 	const auto large = size.height() > 300;
 	const auto scale = large
-		? std::max(std::min(w, h) * 0.5f, std::max(w, h) * 0.4f)
+		? std::min(w * 0.52f, h * 0.48f)
 		: std::min(w, h) * 0.38f;
-	const auto dim = large ? 0.72f : 0.9f;
+	const auto dim = large ? 1.35f : 0.9f;
+	const auto soft = [](float from, float till, float value) {
+		const auto t = std::clamp((value - from) / (till - from), 0.f, 1.f);
+		return t * t * (3.f - 2.f * t);
+	};
+	// The sand starts below the header and hides near the messages field.
+	const auto shade = [&](float x, float y) {
+		return soft(0.04f, 0.2f, y)
+			* (1.f - 0.6f * soft(0.4f, 0.75f, y))
+			* (1.f - soft(0.75f, 0.97f, y))
+			* soft(0.f, 0.12f, x);
+	};
 	const auto dense = ratio >= 1.4;
 	const auto front = wave * 2.4f;
 	const auto force = (wave < 1.f) ? (1.f - wave) * 0.09f : 0.f;
@@ -344,7 +357,7 @@ void Render(Scene &scene, QSize size, qreal ratio) {
 			light *= 1.f + push * (1.f - wave) * 1.5f;
 		}
 		auto drawX = w / 2.f + x * scale;
-		auto drawY = h / 2.f + y * scale;
+		auto drawY = h * (large ? 0.47f : 0.5f) + y * scale;
 		if (usePointer) {
 			const auto dx = drawX - pxMouse;
 			const auto dy = drawY - pyMouse;
@@ -358,7 +371,11 @@ void Render(Scene &scene, QSize size, qreal ratio) {
 				light *= 1.f + k * 0.85f;
 			}
 		}
-		const auto shine = std::min(light * dim, 1.f);
+		const auto shine = std::min(light * dim, 1.f)
+			* (large ? shade(drawX / w, drawY / h) : 1.f);
+		if (shine < 0.004f) {
+			continue;
+		}
 		PutGrain(scene.cache, drawX, drawY, shine);
 		if (large && (dense || i % 6 == 0)) {
 			// Some grains are bigger, so the sand has a depth.
@@ -1009,8 +1026,8 @@ void SetTypingSparks(bool enabled) {
 
 namespace {
 
-const auto kPanelBg = QColor(0x0f, 0x0f, 0x10);
-const auto kPanelBorder = QColor(0x2a, 0x2a, 0x2d);
+const auto kPanelBg = QColor(0x1c, 0x1c, 0x1e);
+const auto kRailBg = QColor(0x19, 0x19, 0x1b);
 
 [[nodiscard]] int Scaled(int value) {
 #ifndef SAND_TEST
@@ -1028,10 +1045,10 @@ const auto kPanelBorder = QColor(0x2a, 0x2a, 0x2d);
 		Scaled(1)));
 }
 
-// Hides the square corners of the chats list and draws a thin border.
-class Frame final : public QWidget {
+class FadeWidget final : public QWidget {
 public:
-	explicit Frame(QWidget *parent) : QWidget(parent) {
+	explicit FadeWidget(QWidget *parent) : QWidget(parent) {
+		setObjectName(QStringLiteral("sandFade"));
 		setAttribute(Qt::WA_TransparentForMouseEvents);
 		setAttribute(Qt::WA_NoSystemBackground);
 		setFocusPolicy(Qt::NoFocus);
@@ -1039,22 +1056,11 @@ public:
 
 protected:
 	void paintEvent(QPaintEvent *e) override {
-		const auto radius = Scaled(18);
-		if (rect().marginsRemoved({ 2, radius, 2, radius }).contains(e->rect())
-			|| rect().marginsRemoved({ radius, 2, radius, 2 }).contains(
-				e->rect())) {
-			return;
-		}
-		auto p = QPainter(this);
-		p.setRenderHint(QPainter::Antialiasing);
-		const auto inner = QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5);
-		auto path = QPainterPath();
-		path.addRect(QRectF(rect()).adjusted(-1, -1, 1, 1));
-		path.addRoundedRect(inner, radius, radius);
-		p.fillPath(path, Qt::black);
-		p.setPen(QPen(kPanelBorder, 1));
-		p.setBrush(Qt::NoBrush);
-		p.drawRoundedRect(inner, radius, radius);
+		auto gradient = QLinearGradient(0, 0, 0, height());
+		gradient.setColorAt(0., QColor(0, 0, 0, 255));
+		gradient.setColorAt(0.35, QColor(0, 0, 0, 170));
+		gradient.setColorAt(1., QColor(0, 0, 0, 0));
+		QPainter(this).fillRect(rect(), gradient);
 	}
 
 };
@@ -1065,17 +1071,69 @@ int Gap() {
 	return Scaled(8);
 }
 
-void PaintPill(QPainter &p, QRect rect, int radius) {
-	const auto round = radius ? radius : (rect.height() / 2);
+void PaintPanel(QPainter &p, QRect rect, const QColor &color, int radius) {
+	const auto round = radius ? radius : (rect.height() / 2.);
 	p.save();
 	p.setRenderHint(QPainter::Antialiasing);
-	p.setPen(QPen(kPanelBorder, 1));
-	p.setBrush(kPanelBg);
-	p.drawRoundedRect(
-		QRectF(rect).adjusted(0.5, 0.5, -0.5, -0.5),
-		round,
-		round);
+	p.setPen(Qt::NoPen);
+	p.setBrush(color);
+	p.drawRoundedRect(rect, round, round);
 	p.restore();
+}
+
+void PaintPill(QPainter &p, QRect rect, int radius) {
+	PaintPanel(p, rect, kPanelBg, radius);
+}
+
+void PaintCircle(QPainter &p, QRect rect, const QColor &color) {
+	const auto size = std::min(rect.width(), rect.height());
+	auto circle = QRect(0, 0, size, size);
+	circle.moveCenter(rect.center());
+	PaintPanel(p, circle, color);
+}
+
+void PaintCircle(QPainter &p, QRect rect) {
+	PaintCircle(p, rect, kPanelBg);
+}
+
+void PaintRail(QPainter &p, QRect rect) {
+	PaintPanel(p, rect, kRailBg, rect.width() / 2);
+}
+
+int Side(int width) {
+	return Scaled((width < Scaled(520)) ? 10 : 20);
+}
+
+int Bottom() {
+	return Scaled(14);
+}
+
+int Lead(bool button) {
+	return Scaled(button ? 4 : 18);
+}
+
+void Fade(QWidget *scroll) {
+	if (!scroll) {
+		return;
+	}
+	auto fade = scroll->findChild<QWidget*>(
+		QStringLiteral("sandFade"),
+		Qt::FindDirectChildrenOnly);
+	if (!fade) {
+		fade = new FadeWidget(scroll);
+		fade->show();
+	}
+	fade->setGeometry(0, 0, scroll->width(), Scaled(28));
+	fade->raise();
+}
+
+QString Word(const char *english, const char *russian) {
+#ifndef SAND_TEST
+	const auto native = Lang::Id().startsWith(QLatin1String("ru"));
+#else
+	const auto native = true;
+#endif
+	return QString::fromUtf8(native ? russian : english);
 }
 
 void PaintSelected(QPainter &p, QRect rect, bool pill) {
@@ -1093,13 +1151,17 @@ void PaintRow(QPainter &p, QRect rect, const QColor &color) {
 	p.setRenderHint(QPainter::Antialiasing);
 	p.setPen(Qt::NoPen);
 	p.setBrush(color);
-	p.drawRoundedRect(RowRect(rect), Scaled(14), Scaled(14));
+	const auto row = RowRect(rect);
+	const auto radius = std::min(Scaled(26), row.height() / 2);
+	p.drawRoundedRect(row, radius, radius);
 	p.restore();
 }
 
 void ClipRow(QPainter &p, QRect rect) {
 	auto path = QPainterPath();
-	path.addRoundedRect(RowRect(rect), Scaled(14), Scaled(14));
+	const auto row = RowRect(rect);
+	const auto radius = std::min(Scaled(26), row.height() / 2);
+	path.addRoundedRect(row, radius, radius);
 	p.setClipPath(path, Qt::IntersectClip);
 }
 
@@ -1117,10 +1179,6 @@ void RoundWidget(QWidget *widget, int radius) {
 	auto path = QPainterPath();
 	path.addRoundedRect(rect, round, round);
 	widget->setMask(QRegion(path.toFillPolygon().toPolygon()));
-}
-
-QWidget *CreateFrame(QWidget *parent) {
-	return new Frame(parent);
 }
 
 bool PaintUserpic(QPainter &p, QRect rect, const QString &name) {
@@ -1155,7 +1213,7 @@ bool PaintUserpic(QPainter &p, QRect rect, const QString &name) {
 					image,
 					big / 2.f + grain.x * big * 0.33f,
 					big / 2.f + grain.y * big * 0.33f,
-					std::min(grain.light * 0.55f, 1.f));
+					std::min(grain.light * 1.15f, 1.f));
 			}
 		}
 		image = image.scaled(
