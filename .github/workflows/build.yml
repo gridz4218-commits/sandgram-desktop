@@ -110,6 +110,6 @@ jobs:
         run: ci/shots.ps1 -Exe "$PWD\app\Sandgram.exe" -Out "$PWD\shots"
       - shell: bash
         run: |
-          mkdir /tmp/s && cp shots/*.png /tmp/s/ && cd /tmp/s
+          mkdir /tmp/s && cp shots/*.png shots/chats.mp4 /tmp/s/ && cd /tmp/s
           git init -q -b screens && git add . && git -c user.name=ci -c user.email=ci@example.com commit -qm "Sandgram screenshots"
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" screens
