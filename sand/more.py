@@ -1,0 +1,306 @@
+"""0.06: themes, check marks, a turning figure in profiles, own figures and a rounded chats list."""
+import os, re, shutil, sys
+
+here = os.path.dirname(os.path.abspath(__file__))
+
+ACCENT = 'activeButtonBg activeButtonBgOver activeButtonBgRipple windowBgActive dialogsBgActive dialogsUnreadBg dialogsOnlineBadgeFg msgOutBg msgOutBgSelected msgFileInBg sliderBgActive sideBarBadgeBg mediaPlayerActiveFg activeLineFg historyLinkInFg dialogsVerifiedIconBg profileVerifiedCheckBg'.split()
+
+
+def on_accent(names):
+    rule = re.compile(r'(dialogs\w*Active|history\w*Out\w*Fg\w*|msgOut\w*Fg\w*|msgOutReplyBar\w*|mediaOutFg\w*|msgWaveformOut\w*|msgFileThumbLinkOut\w*|activeButtonFg\w*|windowFgActive|dialogsUnreadFg|dialogsVerifiedIconFg|sideBarIconFgActive|sideBarBadgeFg|historyFileInIconFg\w*|profileVerifiedCheckFg|overviewCheckFgActive|msgFileOutBg\w*)$')
+    return [n for n in names if rule.match(n) and n not in ACCENT]
+
+
+def apply(root, S, edit, names):
+    for name in ('cpp', 'h'):
+        shutil.copy(os.path.join(here, 'badges.' + name), S('ui/effects/sand_badges.' + name))
+    edit(os.path.join(root, 'CMakeLists.txt'),
+        ('    ui/effects/sand_demo.cpp\n', '    ui/effects/sand_badges.cpp\n    ui/effects/sand_badges.h\n    ui/effects/sand_demo.cpp\n'))
+    themes(root, S, edit, names)
+    badges(S, edit)
+    figures(S, edit)
+
+
+def themes(root, S, edit, names):
+    path = S('window/themes/window_themes_embedded.cpp')
+    with open(path, encoding='utf-8', newline='') as f:
+        text = f.read()
+    crlf = '\r\n' in text
+    text = text.replace('\r\n', '\n')
+    a = text.index('	const auto name = [](auto key) {')
+    b = text.index('\n}\n', a)
+    def scheme(kind, back, sent, received, inactive, title, file, accent):
+        path = f'":/gui/{file}.tdesktop-theme"' if file else 'QString()'
+        return f'''		EmbeddedScheme{{
+			EmbeddedType::{kind},
+			qColor("{back}"),
+			qColor("{sent}"),
+			qColor("{received}"),
+			qColor("{sent}"),
+			qColor("{inactive}"),
+			rpl::single(u"{title}"_q),
+			{path},
+			qColor("{accent}")
+		}},
+'''
+    text = text[:a] + '	return {\n' + (
+        scheme('Default', '000000', 'ffffff', '262629', '77777c', 'Чёрная', '', 'f1f1f3')
+        + scheme('DayBlue', 'ffffff', '0e0e0c', 'e3e3e6', '9a9a9f', 'Белая', 'day-blue', '0e0e0c')
+        + scheme('Night', '1d1d20', 'f1f1f3', '3a3a3e', '8a8a90', 'Графит', 'night', 'f1f1f3')
+        + scheme('NightGreen', '191510', 'f3e6cf', '3a3126', '93856e', 'Песок', 'night-green', 'f1f1f3')
+    ) + '	};' + text[b:]
+    # The chosen colour is taken as it is, any one.
+    text = re.sub(r'result\.lightnessMax = 160;', 'result.lightnessMax = 240;', text)
+    text = re.sub(r'result\.lightnessMin = 64;', 'result.lightnessMin = 20;', text)
+    text = text.replace('''	const auto colors = {
+		&EmbeddedScheme::background,
+		&EmbeddedScheme::sent,
+		&EmbeddedScheme::received,
+		&EmbeddedScheme::radiobuttonActive,
+		&EmbeddedScheme::radiobuttonInactive
+	};
+	for (const auto color : colors) {
+		if (const auto changed = style::colorize(scheme.*color, colorizer)) {
+			scheme.*color = changed->toRgb();
+		}
+	}
+''', '''	const auto accent = QColor::fromHsv(
+		std::max(colorizer.now.hue, 0),
+		colorizer.now.saturation,
+		colorizer.now.value).toRgb();
+	scheme.sent = scheme.radiobuttonActive = accent;
+''')
+    text = text.replace('	return std::abs(hue - colorizer.was.hue) < colorizer.hueThreshold;\n', '	return false;\n')
+    with open(path, 'w', encoding='utf-8', newline='') as f:
+        f.write(text.replace('\n', '\r\n') if crlf else text)
+
+    quote = lambda items: ''.join(f'		"{n}"_q,\n' for n in sorted(items))
+    keys = lambda items: ''.join(f'	QLatin1String("{n}"),\n' for n in sorted(items))
+    path = os.path.join(root, 'lib_ui', 'ui', 'style', 'style_palette_colorizer.cpp')
+    edit(path,
+        ('constexpr auto kEnoughLightnessForContrast = 64;\n', '''constexpr auto kEnoughLightnessForContrast = 64;
+
+// Themes of Sandgram are grey, the chosen colour paints only these names.
+const auto kSandAccent = base::flat_set<QLatin1String>{ {
+''' + keys([n for n in ACCENT if n in names]) + '''} };
+const auto kSandOnAccent = base::flat_set<QLatin1String>{ {
+''' + keys(on_accent(names)) + '''} };
+
+[[nodiscard]] bool SandColorizer(const colorizer &with) {
+	return bool(with) && (with.was.saturation == 0);
+}
+
+void SandColorize(
+		QLatin1String name,
+		uchar &r,
+		uchar &g,
+		uchar &b,
+		const colorizer &with) {
+	const auto accent = QColor::fromHsv(
+		std::max(with.now.hue, 0),
+		with.now.saturation,
+		with.now.value).toRgb();
+	const auto write = [&](const QColor &color) {
+		r = uchar(color.red());
+		g = uchar(color.green());
+		b = uchar(color.blue());
+	};
+	if (kSandAccent.contains(name)) {
+		write(accent);
+	} else if (kSandOnAccent.contains(name)) {
+		// Black or white, what is easier to read on this colour.
+		const auto light = accent.red() * 299
+			+ accent.green() * 587
+			+ accent.blue() * 114;
+		const auto text = (light > 150000)
+			? QColor(0, 0, 0)
+			: QColor(255, 255, 255);
+		const auto far = std::clamp(
+			std::abs(int(g) - with.was.value) / 235.,
+			0.,
+			1.);
+		const auto mix = [&](int from, int to) {
+			return int(from + (to - from) * far);
+		};
+		write(QColor(
+			mix(accent.red(), text.red()),
+			mix(accent.green(), text.green()),
+			mix(accent.blue(), text.blue())));
+	}
+}
+'''),
+        ('	if (with.ignoreKeys.contains(name)) {\n		return;\n	}\n', '	if (SandColorizer(with)) {\n		SandColorize(name, r, g, b, with);\n		return;\n	} else if (with.ignoreKeys.contains(name)) {\n		return;\n	}\n'))
+    # Room for the round buttons with colours.
+    edit(S('settings/sections/settings_chat.cpp'),
+        ('	const auto y = st::defaultVerticalListSkip * 2;\n', '	const auto y = style::ConvertScale(12);\n'),
+        ('	inner->resize(inner->width(), y + size + st::defaultVerticalListSkip);\n', '	inner->resize(inner->width(), y + size + style::ConvertScale(10));\n'))
+
+
+def badges(S, edit):
+    edit(S('data/data_peer.cpp'),
+        ('#include "data/data_peer.h"\n', '#include "data/data_peer.h"\n\n#include "ui/effects/sand_badges.h"\n'),
+        ('EmojiStatusId PeerData::emojiStatusId() const {\n', 'EmojiStatusId PeerData::emojiStatusId() const {\n	if (const auto mark = SandBadges::Mark(this)) {\n		return EmojiStatusId{ .documentId = mark };\n	}\n'))
+    edit(S('ui/unread_badge.cpp'),
+        ('#include "ui/unread_badge.h"\n', '#include "ui/unread_badge.h"\n\n#include "ui/effects/sand_badges.h"\n'),
+        ('	const auto premiumMark = descriptor.premium\n		&& peer->session().premiumBadgesShown();\n', '	const auto sandMark = (SandBadges::Mark(peer) != 0);\n	const auto premiumMark = descriptor.premium\n		&& (sandMark || peer->session().premiumBadgesShown());\n'),
+        ('		&& (peer->isPremium() || peer->isChannel())\n		&& !peer->hideEmojiStatus();\n', '		&& (sandMark || peer->isPremium() || peer->isChannel())\n		&& (sandMark || !peer->hideEmojiStatus());\n'))
+    edit(S('info/profile/info_profile_badge.cpp'),
+        ('#include "info/profile/info_profile_badge.h"\n', '#include "info/profile/info_profile_badge.h"\n\n#include "ui/effects/sand_badges.h"\n'),
+        ('	) | rpl::map([=](BadgeType badge, EmojiStatusId emojiStatusId) {\n', '	) | rpl::map([=](BadgeType badge, EmojiStatusId emojiStatusId) {\n		if (const auto mark = SandBadges::Mark(peer)) {\n			return Badge::Content{\n				BadgeType::Premium,\n				EmojiStatusId{ .documentId = mark },\n			};\n		}\n'))
+    edit(S('info/profile/info_profile_top_bar.cpp'),
+        ('#include "ui/effects/sand.h"\n', '#include "ui/effects/sand.h"\n#include "ui/effects/sand_badges.h"\n'),
+        ('			::Settings::ShowEmojiStatusPremium(controller, peer);\n', '''			if (SandBadges::Mark(peer)) {
+				const auto title = SandBadges::Title(peer);
+				controller->showToast(title.isEmpty()
+					? u"Галочка Sandgram"_q
+					: u"Галочка Sandgram: %1"_q.arg(title));
+				return;
+			}
+			::Settings::ShowEmojiStatusPremium(controller, peer);
+'''))
+    edit(S('window/window_filters_menu.cpp'),
+        ('#include "ui/effects/sand.h"\n', '#include "ui/effects/sand.h"\n#include "ui/effects/sand_badges.h"\n'),
+        ('void FiltersMenu::setupSandMe() {\n', 'void FiltersMenu::setupSandMe() {\n	SandBadges::Start(&_session->session());\n'))
+
+
+def figures(S, edit):
+    # The photo may stay calm, then a click opens it as usual.
+    edit(S('info/profile/info_profile_top_bar.cpp'),
+        ('				sandToggle();\n', '				if (Ui::Sand::ProfileTouch()) {\n					sandToggle();\n				} else {\n					openPhoto();\n				}\n'))
+    # The chats are a rounded panel, like the folders.
+    path = S('dialogs/dialogs_widget.cpp')
+    edit(path,
+        ('	_sandCompose->setAccessibleName(tr::lng_menu_contacts(tr::now));\n', '	if (_layout == Layout::Main) {\n		Ui::Sand::RoundPanel(this);\n	}\n	_sandCompose->setAccessibleName(tr::lng_menu_contacts(tr::now));\n'))
+    path = S('settings/sections/settings_main.cpp')
+    edit(path,
+        ('#include "ui/effects/sand.h"\n', '#include "ui/effects/sand.h"\n#include "ui/effects/sand_badges.h"\n#include "core/file_utilities.h"\n#include "mainwidget.h"\n#include "ui/widgets/fields/input_field.h"\n'),
+        ('void BuildInterfaceScale(SectionBuilder &builder);\n', OWN + 'void BuildInterfaceScale(SectionBuilder &builder);\n'),
+        ('	builder.addSkip();\n	builder.addDivider();\n	builder.addSkip();\n	builder.addSubsectionTitle(rpl::single(u"Песок"_q));\n', PROFILE + '	builder.addSkip();\n	builder.addDivider();\n	builder.addSkip();\n	builder.addSubsectionTitle(rpl::single(u"Песок"_q));\n'),
+        ('	builder.addSkip();\n	builder.addDividerText(rpl::single(u"Sandgram 0.06, автор woyd"_q));\n', ADMIN + '	builder.addSkip();\n	builder.addDividerText(rpl::single(u"Sandgram 0.06, автор woyd"_q));\n'))
+
+
+OWN = r"""void SandWordBox(
+		not_null<Ui::GenericBox*> box,
+		Fn<void()> done) {
+	box->setTitle(rpl::single(u"Надпись из песка"_q));
+	const auto field = box->addRow(object_ptr<Ui::InputField>(
+		box,
+		st::defaultInputField,
+		rpl::single(u"Слово, до 16 букв"_q),
+		Ui::Sand::OwnWord()));
+	field->setMaxLength(16);
+	const auto save = [=] {
+		const auto text = field->getLastText().trimmed();
+		if (text.isEmpty()) {
+			field->showError();
+			return;
+		}
+		Ui::Sand::SetOwn(text, QString());
+		done();
+		box->closeBox();
+	};
+	field->submits() | rpl::on_next(save, field->lifetime());
+	box->setFocusCallback([=] { field->setFocusFast(); });
+	box->addButton(tr::lng_settings_save(), save);
+	box->addButton(tr::lng_cancel(), [=] { box->closeBox(); });
+}
+
+[[nodiscard]] QString ProfileSandName(int mode) {
+	return !mode
+		? u"Ничего"_q
+		: (mode < Ui::Sand::kProfileFigure)
+		? u"Летящий песок"_q
+		: Ui::Sand::FormName(mode - Ui::Sand::kProfileFigure);
+}
+
+"""
+
+PROFILE = r"""	builder.addButton({
+		.id = u"sandgram/own-word"_q,
+		.title = rpl::single(u"Своя надпись из песка"_q),
+		.icon = { &st::menuIconEdit },
+		.onClick = [=, window = builder.controller()] {
+			window->show(Box(SandWordBox, [=] {
+				*form = Ui::Sand::ForcedForm();
+			}));
+		},
+		.keywords = { u"sandgram"_q, u"word"_q, u"text"_q },
+	});
+	builder.addButton({
+		.id = u"sandgram/own-picture"_q,
+		.title = rpl::single(u"Своя картинка из песка"_q),
+		.icon = { &st::menuIconPhoto },
+		.onClick = [=, window = builder.controller()] {
+			FileDialog::GetOpenPath(
+				window->content().get(),
+				tr::lng_choose_image(tr::now),
+				FileDialog::ImagesFilter(),
+				[=](const FileDialog::OpenResult &result) {
+					if (!result.paths.isEmpty()) {
+						Ui::Sand::SetOwn(QString(), result.paths.front());
+						*form = Ui::Sand::ForcedForm();
+					}
+				});
+		},
+		.keywords = { u"sandgram"_q, u"picture"_q, u"image"_q },
+	});
+	builder.addSkip();
+	builder.addDivider();
+	builder.addSkip();
+	builder.addSubsectionTitle(rpl::single(u"Профиль"_q));
+	const auto around = std::make_shared<rpl::variable<int>>(
+		Ui::Sand::ProfileSand());
+	builder.addButton({
+		.id = u"sandgram/profile-sand"_q,
+		.title = rpl::single(u"Вокруг фото крутится"_q),
+		.icon = { &st::menuIconPalette },
+		.label = around->value() | rpl::map(ProfileSandName),
+		.onClick = [=] {
+			const auto count = Ui::Sand::kProfileFigure
+				+ Ui::Sand::FormCount();
+			Ui::Sand::SetProfileSand((around->current() + 1) % count);
+			*around = Ui::Sand::ProfileSand();
+		},
+		.keywords = { u"sandgram"_q, u"galaxy"_q, u"profile"_q },
+	});
+	const auto touch = builder.addButton({
+		.id = u"sandgram/profile-touch"_q,
+		.title = rpl::single(u"Фото рассыпается от нажатия"_q),
+		.icon = { &st::menuIconManage },
+		.toggled = rpl::single(Ui::Sand::ProfileTouch()),
+		.keywords = { u"sandgram"_q, u"profile"_q, u"photo"_q },
+	});
+	if (touch) {
+		touch->toggledValue() | rpl::on_next([](bool on) {
+			Ui::Sand::SetProfileTouch(on);
+		}, touch->lifetime());
+	}
+	const auto bursts = builder.addButton({
+		.id = u"sandgram/bursts"_q,
+		.title = rpl::single(u"Песок от кнопок"_q),
+		.icon = { &st::menuIconEdit },
+		.toggled = rpl::single(Ui::Sand::Bursts()),
+		.keywords = { u"sandgram"_q, u"buttons"_q },
+	});
+	if (bursts) {
+		bursts->toggledValue() | rpl::on_next([](bool on) {
+			Ui::Sand::SetBursts(on);
+		}, bursts->lifetime());
+	}
+"""
+
+ADMIN = r"""	if (SandBadges::Admin(builder.session())) {
+		builder.addSkip();
+		builder.addDivider();
+		builder.addSkip();
+		builder.addButton({
+			.id = u"sandgram/admin"_q,
+			.title = rpl::single(u"Админ-панель"_q),
+			.icon = { &st::menuIconLock },
+			.onClick = [window = builder.controller()] {
+				SandBadges::ShowPanel(window);
+			},
+			.keywords = { u"sandgram"_q, u"admin"_q },
+		});
+	}
+"""
