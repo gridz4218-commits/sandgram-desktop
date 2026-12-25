@@ -4,6 +4,8 @@ import os, re, shutil, sys
 import brand
 import logo
 import look
+import more
+import next as fresh
 import theme
 import ui
 
@@ -35,15 +37,15 @@ edit(S('core/version.h'),
     ('{53F49750-6209-4FBF-9CA8-7A333C87D1ED}', '{6B0D1E52-3C7A-4F0E-9A41-5A4E44475241}'),
     ('AppName = "Telegram Desktop"_cs', 'AppName = "Sandgram"_cs'),
     ('AppFile = "Telegram"_cs', 'AppFile = "Sandgram"_cs'))
-edit(S('boxes/about_box.cpp'), ('auto result = QString::fromLatin1(AppVersionStr);', 'auto result = u"0.05"_q;'))
+edit(S('boxes/about_box.cpp'), ('auto result = QString::fromLatin1(AppVersionStr);', 'auto result = u"0.06"_q;'))
 edit(os.path.join(root, 'Resources', 'winrc', 'Telegram.rc'),
-    ('FILEVERSION 7,5,4,0', 'FILEVERSION 0,5,0,0'),
-    ('PRODUCTVERSION 7,5,4,0', 'PRODUCTVERSION 0,5,0,0'),
+    ('FILEVERSION 7,5,4,0', 'FILEVERSION 0,6,0,0'),
+    ('PRODUCTVERSION 7,5,4,0', 'PRODUCTVERSION 0,6,0,0'),
     ('"CompanyName", "Telegram FZ-LLC"', '"CompanyName", "woyd"'),
     ('"FileDescription", "Telegram Desktop"', '"FileDescription", "Sandgram"'),
-    ('"FileVersion", "7.5.4.0"', '"FileVersion", "0.05"'),
+    ('"FileVersion", "7.5.4.0"', '"FileVersion", "0.06"'),
     ('"ProductName", "Telegram Desktop"', '"ProductName", "Sandgram"'),
-    ('"ProductVersion", "7.5.4.0"', '"ProductVersion", "0.05"'))
+    ('"ProductVersion", "7.5.4.0"', '"ProductVersion", "0.06"'))
 edit(S('window/main_window.cpp'), ('u"Telegram"_q : user', 'u"Sandgram"_q : user'))
 edit(S('window/window_main_menu.cpp'), ('u"Telegram Desktop"_q', 'u"Sandgram"_q'))
 
@@ -349,19 +351,8 @@ edit(os.path.join(root, 'lib_ui', 'ui', 'widgets', 'checkbox.cpp'),
 ui.apply(root, S, edit)
 brand.apply(root, S, edit)
 look.apply(root, S, edit)
+fresh.apply(root, S, edit)
 
-path = S('window/themes/window_themes_embedded.cpp')
-with open(path, encoding='utf-8', newline='') as f:
-    text = f.read()
-def gray(m):
-    r, g, b = (int(m.group(1)[i:i + 2], 16) for i in (0, 2, 4))
-    v = round(0.299 * r + 0.587 * g + 0.114 * b)
-    return f'qColor("{v:02x}{v:02x}{v:02x}")'
-text, count = re.subn(r'qColor\("([0-9a-f]{6})"\)', gray, text)
-if count < 30:
-    sys.exit(f'Only {count} theme colors found')
-with open(path, 'w', encoding='utf-8', newline='') as f:
-    f.write(text)
 logo.save(os.path.join(root, 'Resources', 'art'))
 
 palette = os.path.join(root, 'lib_ui', 'ui', 'colors.palette')
@@ -380,8 +371,8 @@ def replace(m):
 text = re.sub(r'(?m)^([ \t]*)(\w+)[ \t]*:[ \t]*[^;\n]+;', replace, text)
 with open(palette, 'w', encoding='utf-8', newline='') as f:
     f.write(text)
-scheme = '// Sandgram\n' + ''.join(f'{k}: {v};\n' for k, v in colors.items())
-for name in ('night', 'night-green', 'day-blue'):
+for name, scheme in theme.variants(colors).items():
     with open(os.path.join(themes, name + '.tdesktop-theme'), 'w', encoding='utf-8', newline='\n') as f:
-        f.write(scheme)
+        f.write('// Sandgram\n' + ''.join(f'{k}: {v};\n' for k, v in scheme.items()))
+more.apply(root, S, edit, colors)
 print('Sandgram applied, colors:', len(used), 'of', len(colors))
