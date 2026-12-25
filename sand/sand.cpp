@@ -722,11 +722,11 @@ private:
 			|| widget->height() > 200) {
 			return;
 		}
-		const auto small = std::abs(widget->width() - widget->height()) < 4;
+		const auto smallSide = std::abs(widget->width() - widget->height()) < 4;
 		new Burst(
 			window,
 			QRect(widget->mapTo(window, QPoint()), widget->size()),
-			small);
+			smallSide);
 	}
 
 	// Qt propagates ignored input up the parent chain. Only the original
@@ -1733,16 +1733,16 @@ void PaintOrbit(QPainter &p, QWidget *widget, QRect circle, double opacity) {
 		constexpr auto kCount = 2200;
 		for (auto i = 0; i != kCount; ++i) {
 			const auto away = Noise(i, 1);
-			const auto far = away * std::sqrt(away);
-			const auto distance = 1.06f + far * 0.96f;
+			const auto spread01 = away * std::sqrt(away);
+			const auto distance = 1.06f + spread01 * 0.96f;
 			const auto speed = 0.34f / (distance * distance);
 			const auto angle = Noise(i, 2) * kTwoPi
 				+ time * speed
-				+ far * 0.6f * std::sin(time * 0.5f + Noise(i, 3) * kTwoPi);
+				+ spread01 * 0.6f * std::sin(time * 0.5f + Noise(i, 3) * kTwoPi);
 			const auto breath = 1.f
 				+ 0.02f * std::sin(time * 1.3f + Noise(i, 4) * kTwoPi);
 			const auto light = (0.2f + 0.8f * Noise(i, 5))
-				* (1.f - far) * (1.f - far)
+				* (1.f - spread01) * (1.f - spread01)
 				* float(opacity);
 			PutGrain(
 				frame,
@@ -1819,7 +1819,7 @@ void PaintCrumble(
 	auto frame = QImage(width, height, QImage::Format_ARGB32_Premultiplied);
 	frame.fill(Qt::transparent);
 	const auto large = float(std::max(full.width(), full.height())) * ratio;
-	const auto small = circle.width() * ratio;
+	const auto smallSide = circle.width() * ratio;
 	const auto left = (circle.x() - full.x()) * ratio;
 	const auto top = (circle.y() - full.y()) * ratio;
 	const auto amplitude = large * 0.13f;
@@ -1844,12 +1844,12 @@ void PaintCrumble(
 			}
 			const auto angle = Noise(index, 2) * kTwoPi + e * 2.4f;
 			const auto swing = wave * amplitude * (0.3f + Noise(index, 3));
-			const auto fromx = left + u * small, fromy = top + v * small;
+			const auto fromx = left + u * smallSide, fromy = top + v * smallSide;
 			const auto tox = width / 2.f + (u - 0.5f) * large;
 			const auto toy = height / 2.f + (v - 0.5f) * large;
 			const auto cx = fromx + (tox - fromx) * e + std::cos(angle) * swing;
 			const auto cy = fromy + (toy - fromy) * e + std::sin(angle) * swing;
-			const auto cell = (small + (large - small) * e) / kSide;
+			const auto cell = (smallSide + (large - smallSide) * e) / kSide;
 			const auto size = std::max(cell * (1.f - 0.62f * wave), ratio);
 			const auto x1 = std::max(int(std::floor(cx - size / 2.f)), 0);
 			const auto y1 = std::max(int(std::floor(cy - size / 2.f)), 0);
