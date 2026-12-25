@@ -9,6 +9,7 @@ License: GPL-3.0-or-later with OpenSSL exception, same as Telegram Desktop.
 #include <QtCore/QString>
 #include <functional>
 
+class QColor;
 class QObject;
 class QPainter;
 class QWidget;
@@ -46,5 +47,17 @@ void SetForcedForm(int form);
 void SetInteractiveSand(bool enabled);
 [[nodiscard]] bool TypingSparks();
 void SetTypingSparks(bool enabled);
+
+// Floating rounded panels of the window.
+[[nodiscard]] int Gap();
+void PaintPill(QPainter &p, QRect rect, int radius = 0);
+void PaintSelected(QPainter &p, QRect rect, bool pill = false);
+void PaintRow(QPainter &p, QRect rect, const QColor &color);
+void ClipRow(QPainter &p, QRect rect);
+void RoundWidget(QWidget *widget, int radius);
+[[nodiscard]] QWidget *CreateFrame(QWidget *parent);
+
+// A figure of sand in place of the letters, false for tiny sizes.
+bool PaintUserpic(QPainter &p, QRect rect, const QString &name);
 
 } // namespace Ui::Sand
