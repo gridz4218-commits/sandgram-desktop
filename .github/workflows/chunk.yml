@@ -4,11 +4,15 @@ on:
     inputs:
       n: { type: string, required: true }
       last: { type: boolean, default: false }
+    outputs:
+      done: { value: "${{ jobs.prepare.outputs.done }}" }
 permissions: { contents: read }
 jobs:
   prepare:
     runs-on: windows-latest
     timeout-minutes: 355
+    outputs:
+      done: ${{ steps.libs.outcome == 'success' }}
     env:
       REPO_NAME: tdesktop
       TD_COMMIT: ee5819bf3913f9e61cb4135c07bb37f58798711e
@@ -19,6 +23,8 @@ jobs:
         run: |
           Get-Service docker -ErrorAction SilentlyContinue | Stop-Service -ErrorAction SilentlyContinue
           Remove-Item "C:\Android\android-sdk","C:\Program Files\dotnet","C:\Miniconda","C:\msys64","$env:USERPROFILE\.cargo","$env:USERPROFILE\.rustup","C:\ProgramData\DockerDesktop","C:\Program Files\PostgreSQL","C:\ghcup","C:\cabal","C:\Program Files\LLVM","C:\vcpkg","C:\selenium","C:\Program Files\R","C:\rtools*" -Recurse -Force -ErrorAction SilentlyContinue
+          Remove-Item "C:\ProgramData\Package Cache","C:\SeleniumWebDrivers","C:\Program Files\Google\Chrome*","C:\Program Files\Mozilla Firefox*","C:\Program Files\MongoDB","C:\Program Files\MySQL","C:\PostgreSQL","$env:LOCALAPPDATA\Docker","C:\hostedtoolcache\windows\Go*","C:\hostedtoolcache\windows\Ruby*","C:\hostedtoolcache\windows\PyPy*","C:\hostedtoolcache\windows\Java_*" -Recurse -Force -ErrorAction SilentlyContinue
+          Get-PSDrive -PSProvider FileSystem | Format-Table Name,Used,Free
           exit 0
       - name: Directories
         run: |
@@ -26,6 +32,8 @@ jobs:
           mklink /d %GITHUB_WORKSPACE%\TBuild %userprofile%\TBuild
           echo TBUILD=%GITHUB_WORKSPACE%\TBuild>>%GITHUB_ENV%
           echo LibrariesPath=%GITHUB_WORKSPACE%\TBuild\Libraries\win64>>%GITHUB_ENV%
+      - uses: actions/checkout@v7
+        with: { path: own }
       - uses: actions/checkout@v7
         with:
           repository: telegramdesktop/tdesktop
@@ -39,6 +47,7 @@ jobs:
           echo "KEY=$(sha256sum < $TBUILD/tdesktop/Telegram/build/prepare/prepare.py | cut -c1-16)" >> $GITHUB_ENV
           git config --global user.email "you@example.com"
           git config --global user.name "Sample"
+          python own/ci/release_only.py $TBUILD/tdesktop/Telegram/build/prepare/prepare.py
       - uses: Eden-CI/msvc-dev-cmd@master
         with: { arch: x64, sdk: "${{ env.SDK }}", toolset: '14.44' }
       - run: nuget sources Add -Source https://api.nuget.org/v3/index.json & exit 0
