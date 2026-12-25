@@ -63,7 +63,7 @@ if (-not $p.HasExited) { Stop-Process $p; $p.WaitForExit() }
 New-NetFirewallRule -DisplayName sgdemo -Direction Outbound -Program (Resolve-Path $Exe).Path -Action Block | Out-Null
 $env:SANDGRAM_DEMO = '1'
 New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\sgdemo" | Out-Null
-$chats = Start-Process $ff -NoNewWindow -PassThru -ArgumentList '-y', '-loglevel', 'error', '-f', 'gdigrab', '-framerate', '30', '-draw_mouse', '1', '-offset_x', '8', '-offset_y', '2', '-video_size', '984x690', '-i', 'desktop', '-t', '46', '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '14', '-pix_fmt', 'yuv420p', (Join-Path $Out 'chats.mp4')
+$chats = Start-Process $ff -NoNewWindow -PassThru -ArgumentList '-y', '-loglevel', 'error', '-f', 'gdigrab', '-framerate', '30', '-draw_mouse', '1', '-offset_x', '8', '-offset_y', '2', '-video_size', '984x690', '-i', 'desktop', '-t', '75', '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '14', '-pix_fmt', 'yuv420p', (Join-Path $Out 'chats.mp4')
 $p = Start-Process $Exe -ArgumentList '-workdir', "$env:RUNNER_TEMP\sgdemo\" -PassThru
 foreach ($i in 1..40) { Start-Sleep 1; $p.Refresh(); if ($p.HasExited) { "demo exited with code $($p.ExitCode)"; break }; if ($p.MainWindowHandle -ne 0) { break } }
 if (-not $p.HasExited) {
@@ -72,20 +72,66 @@ if (-not $p.HasExited) {
   Start-Sleep 5; Shot 'chat'
   foreach ($i in 0..60) { [void][W]::SetCursorPos(480 + $i * 7, 420 - $i * 4); Start-Sleep -Milliseconds 16 }
   Shot 'chat_mouse'
-  Tap 240 334; Start-Sleep -Milliseconds 500; Shot 'chat_change'
+  Tap 220 288; Start-Sleep -Milliseconds 90; Shot 'chat_change'
   Start-Sleep 2; Shot 'chat_second'
-  Tap 240 411; Start-Sleep 3; Tap 240 488; Start-Sleep 3; Shot 'chat_fifth'
-  Tap 240 180; Start-Sleep 2; Tap 640 654
+  Tap 220 352; Start-Sleep 3; Tap 220 416; Start-Sleep 3; Shot 'chat_fifth'
+  Tap 220 160; Start-Sleep 2; Tap 640 660
   foreach ($c in 'sandgram'.ToCharArray()) { [System.Windows.Forms.SendKeys]::SendWait([string]$c); Start-Sleep -Milliseconds 110 }
   Shot 'typing'
   [System.Windows.Forms.SendKeys]::SendWait('{ENTER}'); Start-Sleep -Milliseconds 500; Shot 'sent'
-  Start-Sleep 2; Tap 240 257; Start-Sleep 3; Shot 'chat_mark'
-  Tap 47 176; Start-Sleep 2; Shot 'folder'
-  Tap 47 645; Start-Sleep 2; Shot 'menu'
+  Start-Sleep 2; Tap 220 224; Start-Sleep 3; Shot 'chat_mark'
+  Tap 39 158; Start-Sleep -Milliseconds 80; Shot 'folder_change'; Start-Sleep 2; Shot 'folder'
+  Tap 39 58; Start-Sleep 1
+  # The profile: the photo falls into sand and opens over the header.
+  Tap 671 56; Start-Sleep 2; Shot 'profile'
+  Tap 500 132; Start-Sleep -Milliseconds 260; Shot 'profile_sand'
+  Start-Sleep 2; Shot 'profile_open'
+  Tap 500 180; Start-Sleep 2; Shot 'profile_closed'
+  [void][W]::SetCursorPos(500, 500); Wheel 3; Start-Sleep 1; Shot 'profile_down'
+  [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 1
+  Tap 39 602; Start-Sleep 2; Shot 'main_settings'
+  Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+  try {
+    $window = [System.Windows.Automation.AutomationElement]::FromHandle($p.MainWindowHandle)
+    $named = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::NameProperty, 'Sandgram')
+    foreach ($item in $window.FindAll([System.Windows.Automation.TreeScope]::Descendants, $named)) {
+      $box = $item.Current.BoundingRectangle
+      "found $($item.Current.ControlType.ProgrammaticName) $box"
+      if ($box.Width -gt 100 -and $box.Height -lt 80 -and $box.Y -gt 60) {
+        Tap ([int]($box.X + $box.Width / 2)) ([int]($box.Y + $box.Height / 2)); break
+      }
+    }
+  } catch { "no accessibility: $_" }
+  Start-Sleep 2; Shot 'sandgram_settings'
+  [void][W]::SetCursorPos(500, 450); Wheel 5; Start-Sleep 1; Shot 'sandgram_down'
+  [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 1
+  [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 1
+  Tap 39 649; Start-Sleep 2; Shot 'menu'
   $p.Refresh(); "demo alive: $(-not $p.HasExited), $([int]($p.WorkingSet64 / 1MB)) MB, processor $([int]$p.TotalProcessorTime.TotalSeconds) s"
+}
+# The same chats in the other themes, with a turning galaxy in the profile.
+if (-not $p.HasExited) { Stop-Process $p; $p.WaitForExit() }
+New-Item -Force 'HKCU:\Software\woyd\Sandgram' | Out-Null
+$figure = 3
+foreach ($theme in 'day-blue', 'night', 'night-green') {
+  $env:SANDGRAM_DEMO = $theme
+  New-ItemProperty -Force 'HKCU:\Software\woyd\Sandgram' -Name profileSand -Value $figure -PropertyType DWord | Out-Null
+  $figure++
+  $data = "$env:RUNNER_TEMP\sg-$theme"
+  New-Item -ItemType Directory -Force $data | Out-Null
+  $p = Start-Process $Exe -ArgumentList '-workdir', "$data\" -PassThru
+  foreach ($i in 1..40) { Start-Sleep 1; $p.Refresh(); if ($p.HasExited) { "$theme exited with code $($p.ExitCode)"; break }; if ($p.MainWindowHandle -ne 0) { break } }
+  if ($p.HasExited) { continue }
+  [void][W]::MoveWindow($p.MainWindowHandle, 0, 0, 1000, 700, $true)
+  [void][W]::SetForegroundWindow($p.MainWindowHandle)
+  Start-Sleep 6; Tap 220 224; Start-Sleep 3; Shot "theme_$theme"
+  Tap 671 56; Start-Sleep 2; Shot "theme_${theme}_profile"
+  [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 1
+  Tap 39 602; Start-Sleep 2; Shot "theme_${theme}_settings"
+  Stop-Process $p; $p.WaitForExit()
 }
 Get-ChildItem "$env:RUNNER_TEMP\sgdata", "$env:RUNNER_TEMP\sgdemo" -Filter *.txt | ForEach-Object { "--- $($_.Name)"; Get-Content $_.FullName -Tail 40 }
 [void]$film.WaitForExit(60000)
-[void]$chats.WaitForExit(60000)
+[void]$chats.WaitForExit(90000)
 if (-not $p.HasExited) { Stop-Process $p }
 exit 0
