@@ -30,12 +30,16 @@ jobs:
           Remove-Item "C:\Android\android-sdk","C:\Program Files\dotnet","C:\Miniconda","C:\msys64","C:\ghcup","C:\cabal","C:\Program Files\LLVM","C:\vcpkg","C:\selenium","C:\Program Files\R","C:\rtools*" -Recurse -Force -ErrorAction SilentlyContinue
           exit 0
       - run: |
-          mkdir %userprofile%\TBuild\Libraries
-          mklink /d %GITHUB_WORKSPACE%\TBuild %userprofile%\TBuild
+          mkdir D:\TBuild\Libraries
+          mklink /d %userprofile%\TBuild D:\TBuild
+          mklink /d %GITHUB_WORKSPACE%\TBuild D:\TBuild
           echo TBUILD=%GITHUB_WORKSPACE%\TBuild>>%GITHUB_ENV%
           echo LibrariesPath=%GITHUB_WORKSPACE%\TBuild\Libraries\win64>>%GITHUB_ENV%
       - uses: actions/checkout@v7
         with: { path: own }
+      - name: Memory
+        shell: pwsh
+        run: own/ci/pagefile.ps1
       - uses: actions/checkout@v7
         with:
           repository: telegramdesktop/tdesktop
@@ -61,13 +65,28 @@ jobs:
           key: libs-${{ env.KEY }}-x
           restore-keys: libs-${{ env.KEY }}-
           fail-on-cache-miss: true
+      - uses: actions/cache/restore@v6
+        with:
+          path: ${{ env.TBUILD }}\tdesktop\out
+          key: out-${{ env.KEY }}-x
+          restore-keys: out-${{ env.KEY }}-
+      - run: python own\ci\stamp.py %TBUILD%\tdesktop
       - name: Build
+        id: build
+        timeout-minutes: 310
         run: |
           set API=-D TDESKTOP_API_TEST=ON
           if not "%API_ID%"=="" set API=-D TDESKTOP_API_ID=%API_ID% -D TDESKTOP_API_HASH=%API_HASH%
           cd %TBUILD%\tdesktop\Telegram
-          call configure.bat x64 %API% -D CMAKE_CONFIGURATION_TYPES=Release -D CMAKE_COMPILE_WARNING_AS_ERROR=OFF || exit /b 1
-          cmake --build ..\out --config Release --target Telegram --parallel
+          call configure.bat x64 %API% -D CMAKE_CONFIGURATION_TYPES=Release -D CMAKE_COMPILE_WARNING_AS_ERROR=OFF -D CMAKE_MSVC_DEBUG_INFORMATION_FORMAT= || exit /b 1
+          cmake --build ..\out --config Release --target Telegram --parallel && exit /b 0
+          echo SECOND TRY, FEWER FILES AT ONCE
+          cmake --build ..\out --config Release --target Telegram -- /p:CL_MPCount=2
+      - uses: actions/cache/save@v6
+        if: ${{ !cancelled() && steps.build.outcome != 'skipped' }}
+        with:
+          path: ${{ env.TBUILD }}\tdesktop\out
+          key: out-${{ env.KEY }}-${{ github.run_id }}
       - name: Collect
         shell: bash
         run: |
@@ -76,3 +95,20 @@ jobs:
           find $TBUILD/tdesktop/out/Release -name '*.dll' -exec cp --parents {} Sandgram/ \; || true
       - uses: actions/upload-artifact@v7
         with: { name: Sandgram-Windows, path: Sandgram, retention-days: 14 }
+  shots:
+    needs: build
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
+    runs-on: windows-latest
+    timeout-minutes: 15
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { name: Sandgram-Windows, path: app }
+      - shell: pwsh
+        run: ci/shots.ps1 -Exe "$PWD\app\Sandgram.exe" -Out "$PWD\shots"
+      - shell: bash
+        run: |
+          mkdir /tmp/s && cp shots/*.png /tmp/s/ && cd /tmp/s
+          git init -q -b screens && git add . && git -c user.name=ci -c user.email=ci@example.com commit -qm "Sandgram screenshots"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" screens
