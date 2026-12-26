@@ -164,7 +164,7 @@ def field(S, edit, include):
     edit(S('history/history_widget.h'),
         ('class HistoryWidget final\n', 'namespace SandTools {\nclass Pill;\nclass Held;\n} // namespace SandTools\n\nclass HistoryWidget final\n'),
         ('\tvoid send(Api::SendOptions options, bool withAiStyle = true);\n', '\tvoid send(Api::SendOptions options, bool withAiStyle = true);\n	[[nodiscard]] bool sandHold(Api::SendOptions options);\n	void sandRelease();\n	void sandTakeBack(bool animated);\n	void sandCheckLayout();\n	void sandPlace();\n'),
-        ('	object_ptr<Ui::InputField> _field;\n', '	object_ptr<Ui::InputField> _field;\n	base::unique_qptr<SandTools::Pill> _sandFix;\n	base::unique_qptr<SandTools::Held> _sandHeld;\n	TextWithTags _sandHeldText;\n	Api::SendOptions _sandHeldOptions;\n	bool _sandReleasing = false;\n'))
+        ('	object_ptr<Ui::InputField> _field;\n', '	object_ptr<Ui::InputField> _field;\n	base::unique_qptr<SandTools::Pill> _sandFix;\n	base::unique_qptr<SandTools::Held> _sandHeld;\n	TextWithTags _sandHeldText;\n	Api::SendOptions _sandHeldOptions;\n	crl::time _sandHeldAt = 0;\n	bool _sandReleasing = false;\n'))
     path = S('history/history_widget.cpp')
     include(path, 'history/history_widget.h')
     edit(path,
@@ -182,12 +182,29 @@ HOLD = r'''bool HistoryWidget::sandHold(Api::SendOptions options) {
 	} else if (_sandHeld) {
 		// The second message or Enter sends the first one right now.
 		const auto empty = _field->getLastText().trimmed().isEmpty();
+		if (empty && crl::now() - _sandHeldAt < 600) {
+			// The same press came twice.
+			return true;
+		}
 		sandRelease();
 		if (empty) {
 			return true;
 		}
 	}
 	const auto text = _field->getTextWithAppliedMarkdown();
+	if (!qEnvironmentVariableIsEmpty("SANDGRAM_DEMO")) {
+		LOG(("Sand hold: on %1, edit %2, scheduled %3, shortcut %4, "
+			"empty %5, rich %6, listen %7, removed %8, hidden %9"
+			).arg(On(Tool::Undo)
+			).arg(_editMsgId ? 1 : 0
+			).arg(options.scheduled
+			).arg(options.shortcutId
+			).arg(text.text.trimmed().isEmpty()
+			).arg(shownRichMessage() ? 1 : 0
+			).arg(_voiceRecordBar->isListenState()
+			).arg((_preview && _preview->draftForSend().removed) ? 1 : 0
+			).arg(_scroll->isHidden()));
+	}
 	if (!On(Tool::Undo)
 		|| _editMsgId
 		|| options.scheduled
@@ -203,6 +220,7 @@ HOLD = r'''bool HistoryWidget::sandHold(Api::SendOptions options) {
 	}
 	_sandHeldText = text;
 	_sandHeldOptions = options;
+	_sandHeldAt = crl::now();
 	clearFieldText();
 	_sandHeld = base::make_unique_q<Held>(
 		this,
