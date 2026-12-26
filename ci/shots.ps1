@@ -84,8 +84,8 @@ if (-not $p.HasExited) {
   Start-Sleep 1; Shot 'layout'
   [System.Windows.Forms.SendKeys]::SendWait('^a'); [System.Windows.Forms.SendKeys]::SendWait('{BACKSPACE}'); Start-Sleep 1
   Tap 220 224; Start-Sleep 3; Shot 'chat_mark'
-  Tap 39 158; Start-Sleep -Milliseconds 80; Shot 'folder_change'; Start-Sleep 2; Shot 'folder'
-  Tap 39 58; Start-Sleep 1
+  Tap 39 212; Start-Sleep -Milliseconds 80; Shot 'folder_change'; Start-Sleep 2; Shot 'folder'
+  Tap 39 112; Start-Sleep 1
   # The profile: the photo falls into sand and opens over the header.
   Tap 671 56; Start-Sleep 2; Shot 'profile'
   Tap 500 132; Start-Sleep -Milliseconds 260; Shot 'profile_sand'
@@ -94,9 +94,9 @@ if (-not $p.HasExited) {
   [void][W]::SetCursorPos(500, 500); Wheel 3; Start-Sleep 1; Shot 'profile_down'
   [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 1
   # The menu grows from the photo, its white button opens the settings.
-  Tap 39 649; Start-Sleep 1; Shot 'menu'
-  Tap 137 577; Start-Sleep 1; Shot 'menu_winter'
-  Tap 235 354; Start-Sleep 2; Shot 'sandgram_settings'
+  Tap 39 57; Start-Sleep 1; Shot 'menu'
+  Tap 137 339; Start-Sleep 1; Shot 'menu_winter'
+  Tap 235 65; Start-Sleep 2; Shot 'sandgram_settings'
   [void][W]::SetCursorPos(620, 450); Wheel 5; Start-Sleep 1; Shot 'sandgram_down'
   Tap 300 208; Start-Sleep 2; Shot 'chat_settings'
   Tap 300 249; Start-Sleep 2; Shot 'notifications'
@@ -123,7 +123,7 @@ foreach ($theme in 'day-blue', 'night', 'night-green') {
   Start-Sleep 6; Tap 220 224; Start-Sleep 3; Shot "theme_$theme"
   Tap 671 56; Start-Sleep 2; Shot "theme_${theme}_profile"
   [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 1
-  Tap 39 649; Start-Sleep 1; Shot "theme_${theme}_menu"; Tap 235 354; Start-Sleep 2; Shot "theme_${theme}_settings"
+  Tap 39 57; Start-Sleep 1; Shot "theme_${theme}_menu"; Tap 235 65; Start-Sleep 2; Shot "theme_${theme}_settings"
   Stop-Process $p; $p.WaitForExit()
 }
 Get-ChildItem "$env:RUNNER_TEMP\sgdata", "$env:RUNNER_TEMP\sgdemo" -Filter *.txt | ForEach-Object { "--- $($_.Name)"; Get-Content $_.FullName -Tail 40 }
