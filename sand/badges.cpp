@@ -58,6 +58,10 @@ constexpr auto kPanelUsers = std::array{
 	uint64(1400632244),
 };
 constexpr auto kOwner = "alacud";
+
+// All the badges are messages of this public channel. The file on GitHub
+// may name another one.
+constexpr auto kChannel = "sandgram_badges";
 constexpr auto kRefresh = 15 * 60 * 1000;
 constexpr auto kPage = 100;
 constexpr auto kPages = 20;
@@ -326,6 +330,11 @@ void Apply(List &list, const QString &text) {
 	return Result;
 }
 
+[[nodiscard]] uint64 &Trusted() {
+	static auto Result = uint64(0);
+	return Result;
+}
+
 // Given before the channel was connected, they wait for it.
 [[nodiscard]] QStringList Pending() {
 	return Stored().value(u"badgesPending"_q).toStringList();
@@ -469,12 +478,21 @@ void Resolve(not_null<Main::Session*> session, const QString &username) {
 		const auto peer = id ? session->data().peerLoaded(id) : nullptr;
 		const auto channel = peer ? peer->asChannel() : nullptr;
 		// In a group anybody could write, so only a channel is good.
-		if (!loader || !channel || !channel->isBroadcast()) {
+		// And only that one, if the file on GitHub knows its number.
+		if (!loader
+			|| !channel
+			|| !channel->isBroadcast()
+			|| (Trusted()
+				&& Trusted() != peerToChannel(channel->id).bare)) {
+			Replace(WithPending(Fixed()));
 			return;
 		}
 		loader->channel = channel;
 		loader->texts.clear();
 		RequestPage(session, 0, 0);
+	}).fail([=] {
+		// Nobody has made the channel yet.
+		Replace(WithPending(Fixed()));
 	}).send();
 }
 
@@ -498,10 +516,11 @@ void Refresh(not_null<Main::Session*> session) {
 		}
 		Fixed() = std::move(fixed);
 		const auto channel = root.value(u"channel"_q).toString();
-		if (channel.isEmpty()) {
-			Replace(WithPending(Fixed()));
-		} else if (const auto strong = weak.get()) {
-			Resolve(strong, channel);
+		Trusted() = root.value(u"id"_q).toString().toULongLong();
+		if (const auto strong = weak.get()) {
+			Resolve(strong, channel.isEmpty()
+				? QString::fromLatin1(kChannel)
+				: channel);
 		}
 	});
 }
@@ -689,6 +708,71 @@ void Post(
 	auto list = Current();
 	Apply(list, text);
 	Replace(std::move(list));
+}
+
+void SendPending(not_null<Window::SessionController*> controller) {
+	const auto waiting = Pending();
+	Stored().remove(u"badgesPending"_q);
+	for (const auto &line : waiting) {
+		Post(controller, line);
+	}
+}
+
+// One press makes the public channel, then everyone sees the badges.
+void MakeChannel(
+		not_null<Window::SessionController*> controller,
+		Fn<void()> done) {
+	using Flag = MTPchannels_CreateChannel::Flag;
+	const auto session = &controller->session();
+	const auto fail = [=](const MTP::Error &error) {
+		controller->showToast(Ui::Sand::Word(
+			"Telegram refused: ",
+			"Telegram отказал: ") + error.type());
+	};
+	session->api().request(MTPchannels_CreateChannel(
+		MTP_flags(Flag::f_broadcast),
+		MTP_string("Sandgram badges"),
+		MTP_string("Badges of Sandgram. Do not delete the messages."),
+		MTPInputGeoPoint(), // geo_point
+		MTPstring(), // address
+		MTP_int(0) // ttl_period
+	)).done([=](const MTPUpdates &result) {
+		session->api().applyUpdates(result);
+		auto channel = (ChannelData*)nullptr;
+		const auto look = [&](const MTPVector<MTPChat> &chats) {
+			for (const auto &chat : chats.v) {
+				if (const auto peer = session->data().processChat(chat)) {
+					channel = peer->asChannel();
+				}
+			}
+		};
+		result.match([&](const MTPDupdates &data) {
+			look(data.vchats());
+		}, [&](const MTPDupdatesCombined &data) {
+			look(data.vchats());
+		}, [](const auto &) {
+		});
+		if (!channel) {
+			return;
+		}
+		const auto name = QString::fromLatin1(kChannel);
+		const auto raw = not_null<ChannelData*>(channel);
+		session->api().request(MTPchannels_UpdateUsername(
+			raw->inputChannel(),
+			MTP_string(name)
+		)).done([=] {
+			raw->setName(raw->name(), name);
+			if (const auto loader = LoaderFor(session)) {
+				loader->username = name;
+				loader->channel = raw;
+			}
+			SendPending(controller);
+			controller->showToast(Ui::Sand::Word(
+				"Done, now everyone sees the badges",
+				"Готово, теперь значки видят все"));
+			done();
+		}).fail(fail).send();
+	}).fail(fail).send();
 }
 
 [[nodiscard]] int Px(int value) {
@@ -943,13 +1027,26 @@ void Panel(
 	const auto loader = LoaderFor(session);
 	if (loader && loader->channel && loader->channel->canPostMessages()) {
 		// The badges that were waiting for the channel.
-		const auto waiting = Pending();
-		Stored().remove(u"badgesPending"_q);
-		for (const auto &line : waiting) {
-			Post(controller, line);
-		}
+		SendPending(controller);
 	}
 	box->setTitle(rpl::single(Word("Admin panel", "Админ-панель")));
+	if (loader && !loader->channel) {
+		box->addRow(object_ptr<Ui::FlatLabel>(
+			box,
+			Word(
+				"Only you see the badges now. One press makes a public "
+				"channel for them, and everyone with Sandgram sees them.",
+				"Сейчас значки видишь только ты. Одно нажатие создаст "
+				"публичный канал, и их увидят все, у кого Sandgram."),
+			st::boxLabel));
+		box->addLeftButton(
+			rpl::single(Word("Show to everyone", "Включить для всех")),
+			[=] {
+				MakeChannel(controller, crl::guard(box, [=] {
+					box->closeBox();
+				}));
+			});
+	}
 	const auto preview = box->addRow(object_ptr<Preview>(box, session));
 	Ui::AddSkip(box->verticalLayout());
 	const auto user = box->addRow(object_ptr<Ui::InputField>(

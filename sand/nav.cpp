@@ -223,11 +223,14 @@ void Column::mousePressEvent(QMouseEvent *e) {
 	if (index < 0 || _entries[index].type == _active) {
 		return;
 	}
+	// After the click is finished, or its end goes to the chats behind.
 	_active = _entries[index].type;
 	update();
-	_controller->showSettings(
-		_active,
-		Window::SectionShow::Way::ClearStack);
+	crl::on_main(this, [=] {
+		_controller->showSettings(
+			_active,
+			Window::SectionShow::Way::ClearStack);
+	});
 }
 
 } // namespace SandNav

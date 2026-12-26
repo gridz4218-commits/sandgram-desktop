@@ -5,6 +5,8 @@ License: GPL-3.0-or-later with OpenSSL exception, same as Telegram Desktop.
 #include "ui/effects/sand_menu.h"
 
 #include "boxes/contacts_box.h"
+#include "boxes/premium_limits_box.h"
+#include "core/application.h"
 #include "calls/calls_box_controller.h"
 #include "core/click_handler_types.h"
 #include "data/data_peer_id.h"
@@ -13,8 +15,11 @@ License: GPL-3.0-or-later with OpenSSL exception, same as Telegram Desktop.
 #include "data/stickers/data_custom_emoji.h"
 #include "info/info_memento.h"
 #include "info/stories/info_stories_widget.h"
+#include "main/main_account.h"
+#include "main/main_domain.h"
 #include "main/main_session.h"
 #include "mainwindow.h"
+#include "mtproto/mtproto_config.h"
 #include "settings/sections/settings_main.h"
 #include "media/stories/media_stories_post.h"
 #include "ui/abstract_button.h"
@@ -33,6 +38,7 @@ License: GPL-3.0-or-later with OpenSSL exception, same as Telegram Desktop.
 #include "styles/style_basic.h"
 #include "styles/style_menu_icons.h"
 
+#include <QtCore/QPointer>
 #include <QtGui/QClipboard>
 #include <QtGui/QGuiApplication>
 #include <QtGui/QKeyEvent>
@@ -256,6 +262,182 @@ private:
 
 };
 
+// Photos of all accounts, one press and the other one is open.
+class Accounts final : public Ui::RpWidget {
+public:
+	Accounts(
+		QWidget *parent,
+		not_null<Window::SessionController*> controller,
+		Fn<void(Fn<void()>)> run);
+
+protected:
+	void paintEvent(QPaintEvent *e) override;
+	void mouseMoveEvent(QMouseEvent *e) override;
+	void leaveEventHook(QEvent *e) override;
+	void mousePressEvent(QMouseEvent *e) override;
+	void mouseReleaseEvent(QMouseEvent *e) override;
+
+private:
+	struct Entry {
+		not_null<Main::Account*> account;
+		Ui::PeerUserpicView view;
+	};
+
+	[[nodiscard]] QRect circle(int index) const;
+	[[nodiscard]] int find(QPoint point) const;
+
+	const not_null<Window::SessionController*> _controller;
+	const Fn<void(Fn<void()>)> _run;
+	std::vector<Entry> _entries;
+	int _over = -1;
+	int _pressed = -1;
+
+};
+
+[[nodiscard]] std::vector<not_null<Main::Account*>> LoggedIn() {
+	auto result = Core::App().domain().orderedAccounts();
+	result.erase(
+		ranges::remove_if(result, [](not_null<Main::Account*> account) {
+			return !account->sessionExists();
+		}),
+		end(result));
+	return result;
+}
+
+void Activate(not_null<Main::Account*> account) {
+	if (const auto window = Core::App().separateWindowFor(account)) {
+		window->activate();
+	} else {
+		Core::App().domain().maybeActivate(account);
+	}
+}
+
+void AddAccount(not_null<Window::SessionController*> controller) {
+	auto &domain = Core::App().domain();
+	domain.removeRedundantAccounts();
+	const auto &list = domain.accounts();
+	const auto found = ranges::any_of(list, [](const auto &entry) {
+		return !entry.account->sessionExists();
+	});
+	if (!found && int(list.size()) >= domain.maxAccounts()) {
+		controller->show(Box(AccountsLimitBox, &controller->session()));
+		return;
+	}
+	controller->window().preventOrInvoke([=] {
+		Core::App().setActivePrimaryWindow(&controller->window());
+		Core::App().domain().addActivated(MTP::Environment::Production);
+	});
+}
+
+Accounts::Accounts(
+	QWidget *parent,
+	not_null<Window::SessionController*> controller,
+	Fn<void(Fn<void()>)> run)
+: RpWidget(parent)
+, _controller(controller)
+, _run(std::move(run)) {
+	constexpr auto kShown = 5;
+	setMouseTracking(true);
+	for (const auto &account : LoggedIn()) {
+		if (int(_entries.size()) < kShown) {
+			_entries.push_back({ .account = account });
+		}
+	}
+}
+
+QRect Accounts::circle(int index) const {
+	const auto size = Px(32);
+	return QRect(
+		Px(8) + index * (size + Px(8)),
+		(height() - size) / 2,
+		size,
+		size);
+}
+
+int Accounts::find(QPoint point) const {
+	for (auto i = 0; i <= int(_entries.size()); ++i) {
+		if (circle(i).contains(point)) {
+			return i;
+		}
+	}
+	return -1;
+}
+
+void Accounts::paintEvent(QPaintEvent *e) {
+	auto p = QPainter(this);
+	p.setRenderHint(QPainter::Antialiasing);
+	Ui::Sand::PaintPanel(p, rect(), Ui::Sand::Panel());
+	const auto ratio = style::DevicePixelRatio();
+	for (auto i = 0; i != int(_entries.size()); ++i) {
+		auto &entry = _entries[i];
+		if (!entry.account->sessionExists()) {
+			continue;
+		}
+		const auto area = circle(i);
+		const auto active = (entry.account == &_controller->session().account());
+		const auto line = Px(2);
+		if (active || i == _over) {
+			Ui::Sand::PaintCircle(
+				p,
+				area.marginsAdded({ line, line, line, line }),
+				active ? Ui::Sand::Accent() : Ui::Sand::Hover());
+			Ui::Sand::PaintCircle(p, area, Ui::Sand::Panel());
+		}
+		const auto photo = active
+			? area.marginsRemoved({ line, line, line, line })
+			: area;
+		p.drawImage(photo, PeerData::GenerateUserpicImage(
+			entry.account->session().user(),
+			entry.view,
+			photo.width() * ratio));
+	}
+	const auto plus = circle(_entries.size());
+	Ui::Sand::PaintCircle(p, plus, Ui::Sand::Hover());
+	auto pen = QPen((_over == int(_entries.size()))
+		? Ui::Sand::Fg()
+		: Ui::Sand::Sub());
+	pen.setWidthF(Px(16) / 10.);
+	pen.setCapStyle(Qt::RoundCap);
+	p.setPen(pen);
+	const auto center = QRectF(plus).center();
+	const auto arm = Px(6);
+	p.drawLine(center - QPointF(arm, 0), center + QPointF(arm, 0));
+	p.drawLine(center - QPointF(0, arm), center + QPointF(0, arm));
+}
+
+void Accounts::mouseMoveEvent(QMouseEvent *e) {
+	const auto over = find(e->pos());
+	if (_over != over) {
+		_over = over;
+		setCursor((over >= 0) ? style::cur_pointer : style::cur_default);
+		update();
+	}
+}
+
+void Accounts::leaveEventHook(QEvent *e) {
+	_over = -1;
+	update();
+}
+
+void Accounts::mousePressEvent(QMouseEvent *e) {
+	_pressed = find(e->pos());
+}
+
+void Accounts::mouseReleaseEvent(QMouseEvent *e) {
+	const auto index = std::exchange(_pressed, -1);
+	if (index < 0 || find(e->pos()) != index) {
+		return;
+	} else if (index == int(_entries.size())) {
+		const auto raw = _controller;
+		_run([=] { AddAccount(raw); });
+		return;
+	}
+	const auto account = _entries[index].account;
+	_run((account == &_controller->session().account())
+		? Fn<void()>()
+		: Fn<void()>([=] { Activate(account); }));
+}
+
 class Card final : public Ui::RpWidget {
 public:
 	Card(QWidget *parent, not_null<Window::SessionController*> controller);
@@ -296,6 +478,7 @@ private:
 	void animate(bool shown);
 	void place();
 
+	const not_null<Window::SessionController*> _controller;
 	const QPoint _center;
 	object_ptr<Card> _card;
 	QPixmap _cache;
@@ -370,6 +553,13 @@ Card::Card(QWidget *parent, not_null<Window::SessionController*> controller)
 
 	auto top = _photo.y() + _photo.height() + Px(14);
 	const auto gap = Px(5);
+	const auto accounts = Ui::CreateChild<Accounts>(
+		this,
+		raw,
+		[=](Fn<void()> callback) { run(std::move(callback)); });
+	accounts->setGeometry(pad, top, inner, Px(46));
+	accounts->show();
+	top += Px(46) + gap;
 	const auto tile = (inner - 3 * gap) / 4;
 	const auto tiles = std::array{
 		std::tuple(
@@ -447,10 +637,6 @@ Card::Card(QWidget *parent, not_null<Window::SessionController*> controller)
 			(*winter)->setSwitch(Ui::Sand::Winter() > 0);
 		});
 	(*winter)->setSwitch(Ui::Sand::Winter() > 0);
-	row(
-		&st::menuIconManage,
-		Word("Accounts and more", "Аккаунты и ещё"),
-		[=] { run([=] { raw->widget()->showMainMenu(); }); });
 	top += gap;
 
 	const auto line = Ui::CreateChild<UpdateLine>(this);
@@ -523,6 +709,7 @@ Overlay::Overlay(
 	not_null<Window::SessionController*> controller,
 	QPoint center)
 : RpWidget(parent)
+, _controller(controller)
 , _center(center)
 , _card(this, controller) {
 	setFocusPolicy(Qt::StrongFocus);
@@ -540,10 +727,10 @@ Overlay::Overlay(
 void Overlay::place() {
 	const auto skip = Px(8);
 	const auto x = std::max(_center.x() - Px(30), skip);
-	const auto y = height() - skip - _card->height();
+	const auto y = std::max(_center.y() - Px(31), skip);
 	_card->move(
 		std::min(x, std::max(width() - _card->width() - skip, 0)),
-		std::max(std::min(y, height() - _card->height()), 0));
+		std::max(std::min(y, height() - skip - _card->height()), 0));
 }
 
 void Overlay::animate(bool shown) {
@@ -560,6 +747,10 @@ void Overlay::animate(bool shown) {
 			_card->show();
 			return;
 		}
+		// Without it Qt gives the focus to the search field.
+		if (hasFocus()) {
+			_controller->widget()->setInnerFocus();
+		}
 		hide();
 		deleteLater();
 	}, shown ? 0. : 1., shown ? 1. : 0., shown ? 220 : 140, anim::easeOutCirc);
@@ -570,10 +761,14 @@ void Overlay::hideAnimated(Fn<void()> done) {
 		return;
 	}
 	_hiding = true;
-	setAttribute(Qt::WA_TransparentForMouseEvents);
+	// It takes all the clicks to the very end, so the second one
+	// does not get to the chats behind.
 	animate(false);
+	if (hasFocus()) {
+		_controller->widget()->setInnerFocus();
+	}
 	if (done) {
-		done();
+		crl::on_main(_controller, std::move(done));
 	}
 }
 
@@ -588,7 +783,7 @@ void Overlay::paintEvent(QPaintEvent *e) {
 	const auto area = _card->geometry();
 	const auto origin = QPointF(
 		area.x() + Px(28),
-		area.y() + area.height() - Px(28));
+		area.y() + Px(28));
 	p.setRenderHint(QPainter::SmoothPixmapTransform);
 	p.setOpacity(shown);
 	p.translate(origin);
@@ -598,7 +793,7 @@ void Overlay::paintEvent(QPaintEvent *e) {
 }
 
 void Overlay::mousePressEvent(QMouseEvent *e) {
-	if (!_card->geometry().contains(e->pos())) {
+	if (!_hiding && !_card->geometry().contains(e->pos())) {
 		hideAnimated();
 	}
 }
@@ -617,10 +812,31 @@ void Show(
 		not_null<Window::SessionController*> controller,
 		QPoint globalCenter) {
 	const auto body = controller->widget()->bodyWidget();
-	Ui::CreateChild<Overlay>(
+	static auto Shown = QPointer<Overlay>();
+	if (Shown) {
+		return;
+	}
+	Shown = Ui::CreateChild<Overlay>(
 		body,
 		controller,
-		body->mapFromGlobal(globalCenter));
+		globalCenter.isNull()
+			? QPoint(Px(39), Px(57))
+			: body->mapFromGlobal(globalCenter));
+}
+
+void NextAccount(not_null<Window::SessionController*> controller) {
+	const auto list = LoggedIn();
+	const auto now = not_null<Main::Account*>(
+		&controller->session().account());
+	const auto i = ranges::find(list, now);
+	if (list.size() < 2 || i == end(list)) {
+		controller->showToast(Word(
+			"There is only one account here",
+			"Здесь только один аккаунт"));
+		return;
+	}
+	const auto next = (i + 1 == end(list)) ? list.front() : *(i + 1);
+	crl::on_main(next, [=] { Activate(next); });
 }
 
 } // namespace SandMenu

@@ -72,7 +72,11 @@ void SetTypingSparks(bool enabled);
 [[nodiscard]] bool Weak();
 void SetWeak(bool enabled);
 
-// Winter: 0 - off, 1..3 - how much snow falls behind the messages.
+// What flies from the letters: sand or snowflakes.
+[[nodiscard]] bool TypingSnow();
+void SetTypingSnow(bool enabled);
+
+// Winter: 0 - off, 1..3 - how much snow is in the air of the window.
 [[nodiscard]] int Winter();
 void SetWinter(int level);
 
@@ -84,9 +88,6 @@ void PaintBubble(
 	const QColor &tint,
 	double phase,
 	double jelly);
-
-// Snow that lies on the top border of a round panel.
-void PaintDrift(QPainter &p, QRect rect, int seed);
 
 // The picture falls into sand and the wind takes it away.
 void Blow(QWidget *window, QImage picture, QRect rect);

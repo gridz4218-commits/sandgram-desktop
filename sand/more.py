@@ -185,7 +185,7 @@ def figures(S, edit):
         ('#include "ui/effects/sand.h"\n', '#include "ui/effects/sand.h"\n#include "ui/effects/sand_badges.h"\n#include "core/file_utilities.h"\n#include "mainwidget.h"\n#include "ui/widgets/fields/input_field.h"\n'),
         ('void BuildInterfaceScale(SectionBuilder &builder);\n', OWN + 'void BuildInterfaceScale(SectionBuilder &builder);\n'),
         ('	builder.addSkip();\n	builder.addDivider();\n	builder.addSkip();\n	builder.addSubsectionTitle(rpl::single(Ui::Sand::Word("Sand", "Песок")));\n', PROFILE + '	builder.addSkip();\n	builder.addDivider();\n	builder.addSkip();\n	builder.addSubsectionTitle(rpl::single(Ui::Sand::Word("Sand", "Песок")));\n'),
-        ('	builder.addSkip();\n	builder.addDividerText(rpl::single(Ui::Sand::Word("Sandgram 0.08 by woyd", "Sandgram 0.08, автор woyd")));\n', ADMIN + '	builder.addSkip();\n	builder.addDividerText(rpl::single(Ui::Sand::Word("Sandgram 0.08 by woyd", "Sandgram 0.08, автор woyd")));\n'))
+        ('	builder.addSkip();\n	builder.addDividerText(rpl::single(Ui::Sand::Word("Sandgram 0.09 by woyd", "Sandgram 0.09, автор woyd")));\n', ADMIN + '	builder.addSkip();\n	builder.addDividerText(rpl::single(Ui::Sand::Word("Sandgram 0.09 by woyd", "Sandgram 0.09, автор woyd")));\n'))
 
 
 OWN = r"""void SandWordBox(
@@ -420,7 +420,7 @@ inline void SetHideOwnPhone(bool on) {
 	builder.addSkip();
 	const auto hidePhone = builder.addButton({
 		.id = u"sandgram/hide-own-phone"_q,
-		.title = rpl::single(u"Скрыть мой номер телефона"_q),
+		.title = rpl::single(Ui::Sand::Word("Hide my phone number", "Скрыть мой номер телефона")),
 		.icon = { &st::menuIconLock },
 		.toggled = rpl::single(Ui::Sand::HideOwnPhone().current()),
 		.keywords = { u"phone"_q, u"номер"_q, u"телефон"_q, u"sandgram"_q },

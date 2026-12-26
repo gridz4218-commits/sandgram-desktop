@@ -270,11 +270,6 @@ def rail(root, S, edit):
     edit(S('window/window_filters_menu.cpp'),
         ('#include "ui/effects/sand_badges.h"\n', '#include "ui/effects/sand_badges.h"\n#include "ui/effects/sand_menu.h"\n#include "ui/painter.h"\n'),
         ('			_outer.height() - st::sandRailTop - st::sandRailBottom));\n', """			_outer.height() - st::sandRailTop - st::sandRailBottom));
-		Ui::Sand::PaintDrift(p, QRect(
-			st::sandRailLeft,
-			st::sandRailTop,
-			st::sandRailWidth,
-			_outer.height() - st::sandRailTop - st::sandRailBottom), 1);
 """),
         ('		const auto menuTop = _sandMe.y() - _menu.height();\n', '		const auto menuTop = _sandMe.y() - st::sandRailPadding;\n		_menu.hide();\n'),
         ('		_session->widget()->showMainMenu();\n', '		SandMenu::Show(\n			_session,\n			_sandMe.mapToGlobal(_sandMe.rect().center()));\n'),
@@ -336,8 +331,6 @@ def settings(S, edit):
     edit(path,
         ('#include "ui/effects/sand_tools.h"\n', '#include "ui/effects/sand_tools.h"\n#include "ui/effects/sand_update.h"\n'),
         ('	builder.addSubsectionTitle(rpl::single(Ui::Sand::Word("Useful", "Полезное")));\n', UPDATE + '	builder.addSubsectionTitle(rpl::single(Ui::Sand::Word("Useful", "Полезное")));\n'))
-    edit(S('history/view/history_view_chat_section.cpp'),
-        ('void ChatWidget::paintEvent(QPaintEvent *e) {\n', 'void ChatWidget::paintEvent(QPaintEvent *e) {\n	const auto sandDrift = gsl::finally([&] {\n		if (Ui::Sand::Winter()\n			&& !_composeControls->sandField()->isHidden()\n			&& !animatingShow()) {\n			auto p = QPainter(this);\n			const auto side = Ui::Sand::Side(width());\n			Ui::Sand::PaintDrift(p, QRect(\n				side + style::ConvertScale(52),\n				_composeControlsTop,\n				width() - 2 * side - style::ConvertScale(52),\n				style::ConvertScale(44)), 2);\n		}\n	});\n'))
 
 
 def columns(S, edit):
