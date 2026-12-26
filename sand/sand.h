@@ -68,6 +68,16 @@ void SetInteractiveSand(bool enabled);
 [[nodiscard]] bool TypingSparks();
 void SetTypingSparks(bool enabled);
 
+// Weak computers: three times less sand and half of the frames.
+[[nodiscard]] bool Weak();
+void SetWeak(bool enabled);
+
+// The picture falls into sand and the wind takes it away.
+void Blow(QWidget *window, QImage picture, QRect rect);
+
+// The picture flies as sand from one place to another.
+void Fly(QWidget *window, QImage picture, QRect from, QRect to);
+
 // Colours of the interface, they follow the chosen theme.
 [[nodiscard]] QColor Bg();
 [[nodiscard]] QColor Panel();
@@ -114,6 +124,9 @@ void PaintForm(QPainter &p, QRect rect, int form);
 // into sand and gathers again over the whole header, progress is 0..1.
 void PaintOrbit(QPainter &p, QWidget *widget, QRect circle, double opacity);
 [[nodiscard]] QRect OrbitRect(QRect circle);
+
+// The ring in the header of a chat, fall is 0..1 when the person left.
+void PaintRing(QPainter &p, QWidget *widget, QRect circle, double fall);
 void PaintCrumble(
 	QPainter &p,
 	const QImage &photo,
