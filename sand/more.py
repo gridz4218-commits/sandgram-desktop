@@ -19,6 +19,7 @@ def apply(root, S, edit, names):
     themes(root, S, edit, names)
     badges(S, edit)
     figures(S, edit)
+    fix_panels(root, S, edit)
 
 
 def themes(root, S, edit, names):
@@ -304,3 +305,73 @@ ADMIN = r"""	if (SandBadges::Admin(builder.session())) {
 		});
 	}
 """
+
+
+def fix_panels(root, S, edit):
+    # A decorative divider paints rounded edges over its children. Keep the
+    # separator, but put the interactive tabs in their own layout row.
+    edit(S('info/stories/info_stories_inner_widget.cpp'),
+        ('	_albumsWrap = _top->add(object_ptr<Ui::BoxContentDivider>(_top));',
+         '''	_top->add(object_ptr<Ui::BoxContentDivider>(_top));
+	_albumsWrap = _top->add(object_ptr<Ui::RpWidget>(_top));
+	_albumsWrap->resize(_albumsWrap->width(), 0);'''),
+        ('		if (base::take(_albumsTabs)) {\n			resizeToWidth(width());',
+         '		if (base::take(_albumsTabs)) {\n			_albumsWrap->resize(_albumsWrap->width(), 0);\n			resizeToWidth(width());'),
+        ('''		_albumsWrap->resize(
+			_albumsWrap->width(),
+			padding.top() + _albumsTabs->height() + padding.top());''',
+         '''		_albumsTabs->heightValue() | rpl::on_next([=](int height) {
+			_albumsWrap->resize(_albumsWrap->width(), height + 2 * padding.top());
+		}, _albumsTabs->lifetime());'''))
+
+    # The panel mask covers 16 logical pixels at the bottom and 4 at right.
+    edit(S('dialogs/dialogs_widget.cpp'),
+        ('		_scrollToTop->height() + st::connectingMargin.top(),',
+         '		_scrollToTop->height() + st::connectingMargin.top()\n			+ ((_layout == Layout::Main) ? 2 * Ui::Sand::Gap() : 0),'),
+        ('	_scrollToTop->moveToRight(\n		st::historyToDownPosition.x(),',
+         '	_scrollToTop->moveToRight(\n		st::historyToDownPosition.x()\n			+ ((_layout == Layout::Main) ? Ui::Sand::Gap() : 0),'))
+
+    # Draw a static, theme-aware figure. A preview should never subscribe
+    # to chat animation timers or the user's Telegram wallpaper.
+    preview = S('settings/settings_scale_preview.cpp')
+    with open(preview, encoding='utf-8') as f:
+        source = f.read()
+    start = source.index('	const auto background = Window::Theme::Background();')
+    end = source.index('	_widget.paintRequest(', start)
+    edit(preview,
+        ('#include "ui/chat/chat_theme.h"', '#include "ui/chat/chat_theme.h"\n#include "ui/effects/sand.h"'),
+        ('	Ui::ChatTheme _theme;\n', ''),
+        (source[start:end], ''),
+        ('''	Window::SectionWidget::PaintBackground(
+		p,
+		&_theme,
+		QSize(_inner.width(), _inner.width() * 3),
+		clip);''',
+         '''	p.fillRect(clip, Ui::Sand::Bg());
+	const auto size = _inner.height() * 2;
+	const auto form = Ui::Sand::ForcedForm();
+	p.save();
+	p.setOpacity(0.72);
+	Ui::Sand::PaintForm(p, QRect(
+		_inner.width() - size * 2 / 3,
+		(_inner.height() - size) / 2,
+		size,
+		size), (form < 0) ? 1 : form);
+	p.restore();'''))
+
+    # Bound the accumulated input itself, so reversing after a long pull
+    # immediately moves the list back. Keep the action threshold reachable.
+    edit(os.path.join(root, 'lib_ui', 'ui', 'widgets', 'elastic_scroll.cpp'),
+        ('		_overscrollAccumulated = accumulated;\n	}\n	applyAccumulatedScroll();',
+         '''		if (accumulated > 0 && type == OverscrollType::Real
+				&& _overscrollPullTill > 0 && !_overscrollDefaultTill) {
+			const auto distance = overscrollPullDistance(1);
+			const auto limit = PullAccumulatedFromOverscroll(
+				distance * 1.25,
+				distance);
+			_overscrollAccumulated = std::min(accumulated, int(limit));
+		} else {
+			_overscrollAccumulated = accumulated;
+		}
+	}
+	applyAccumulatedScroll();'''))
