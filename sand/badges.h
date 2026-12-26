@@ -34,6 +34,9 @@ void Play();
 [[nodiscard]] QString Title(not_null<const PeerData*> peer);
 
 [[nodiscard]] bool Admin(not_null<Main::Session*> session);
+// Opens the chat with the author, the words about the version are ready.
+void Report(not_null<Window::SessionController*> controller);
+
 void ShowPanel(not_null<Window::SessionController*> controller);
 
 } // namespace SandBadges

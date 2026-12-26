@@ -1,10 +1,11 @@
 """Sandgram is its own program: its icon, its id for Windows, no Telegram updates."""
 import os
 
+# Only the first byte of a pixel is taken for the mask, so it has to be white.
 PLANET = '''<?xml version="1.0" encoding="UTF-8"?>
 <svg width="16px" height="16px" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg">
-    <g fill="none" stroke="#000">
-        <circle cx="8" cy="8" r="3.9" fill="#000" stroke="none"/>
+    <g fill="none" stroke="#fff">
+        <circle cx="8" cy="8" r="3.9" fill="#fff" stroke="none"/>
         <path transform="rotate(-20 8 8)" d="M4.2 6.9C2.1 7.3 .8 7.9 .8 8.6C.8 9.9 4 10.6 8 10.6C12 10.6 15.2 9.9 15.2 8.6C15.2 7.9 13.9 7.3 11.8 6.9" stroke-width="1.1" stroke-linecap="round"/>
     </g>
 </svg>

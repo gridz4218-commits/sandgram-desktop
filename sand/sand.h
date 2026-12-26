@@ -62,6 +62,11 @@ void SetProfileTouch(bool enabled);
 [[nodiscard]] bool Bursts();
 void SetBursts(bool enabled);
 
+// Soft light of its own colors around a photo in a chat.
+[[nodiscard]] bool PhotoLight();
+void SetPhotoLight(bool enabled);
+void PaintLight(QPainter &p, QRect bubble, int left, int right, const QColor &color);
+
 // Interactive sand effects: mouse repulsion, scroll parallax, typing sparks.
 [[nodiscard]] bool InteractiveSand();
 void SetInteractiveSand(bool enabled);
@@ -125,7 +130,26 @@ void PaintRail(QPainter &p, QRect rect);
 [[nodiscard]] int Lead(bool button);
 
 // Messages disappear softly under the header and appear softly in a new chat.
-void Fade(QWidget *scroll);
+void Fade(QWidget *scroll, bool under = false);
+
+// Dark and transparent, the messages are seen under the header of a chat.
+void PaintHeadShade(QPainter &p, QRect rect);
+
+[[nodiscard]] QColor Blend(const QColor &a, const QColor &b, double part);
+
+// One of the figures of sand, turned to the angle.
+void PaintSpin(
+	QPainter &p,
+	QRect rect,
+	int form,
+	double angle,
+	const QColor &color);
+
+// The main color of a picture, invalid for a black and white one.
+[[nodiscard]] QColor MainColor(const QImage &picture);
+
+// From the color of the photo at the top to the background at the bottom.
+[[nodiscard]] QLinearGradient TintGradient(const QColor &tint, int height);
 
 // Own short words, Russian when Telegram itself is in Russian.
 [[nodiscard]] QString Word(const char *english, const char *russian);

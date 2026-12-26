@@ -26,6 +26,7 @@ License: GPL-3.0-or-later with OpenSSL exception, same as Telegram Desktop.
 #include "ui/effects/animations.h"
 #include "ui/effects/sand.h"
 #include "ui/effects/sand_badges.h"
+#include "ui/effects/sand_player.h"
 #include "ui/effects/sand_tools.h"
 #include "ui/effects/sand_update.h"
 #include "ui/painter.h"
@@ -620,6 +621,10 @@ Card::Card(QWidget *parent, not_null<Window::SessionController*> controller)
 		Word("Waiting for an answer", "Ждут ответа"),
 		[=] { run([=] { SandTools::ShowWaiting(raw); }); }
 	)->setCount(SandTools::WaitingCount(&raw->session()));
+	row(
+		&st::menuIconSoundOn,
+		Word("My music", "Моя музыка"),
+		[=] { run([=] { SandPlayer::Show(raw, true); }); });
 	row(
 		&st::menuIconGroups,
 		Word("New group", "Новая группа"),

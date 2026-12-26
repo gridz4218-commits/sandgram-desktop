@@ -598,6 +598,7 @@ private:
 	QElapsedTimer _clock;
 	qint64 _last = 0;
 	double _shown = 0.;
+	int _late = 0;
 
 };
 
@@ -608,7 +609,8 @@ Air::Air(QWidget *parent) : QWidget(parent) {
 	setGeometry(parent->rect());
 	parent->installEventFilter(this);
 	_clock.start();
-	_timer.setInterval(WeakState() ? 66 : 33);
+	_timer.setTimerType(Qt::PreciseTimer);
+	_timer.setInterval(Frame());
 	_timer.callOnTimeout(this, [this] { step(); });
 	_timer.start();
 	show();
@@ -671,8 +673,17 @@ void Air::add(bool anywhere) {
 
 void Air::step() {
 	const auto now = _clock.elapsed();
-	const auto passed = std::min(int(now - _last), 120) / 1000.;
+	const auto real = int(now - _last);
+	const auto passed = std::min(real, 120) / 1000.;
 	_last = now;
+
+	// Sixty frames, and thirty only where the computer can not do more.
+	if (_timer.interval() < 30) {
+		_late = std::clamp(_late + ((real > 30) ? 1 : -1), 0, 240);
+		if (_late == 240) {
+			_timer.setInterval(33);
+		}
+	}
 	if (!window()->isActiveWindow() || !isVisible()) {
 		return;
 	}
@@ -882,7 +893,7 @@ TypingSpark::TypingSpark(QWidget *window, QPoint center)
 
 	auto &random = *QRandomGenerator::global();
 	const auto r = [&] { return random.generateDouble(); };
-	const auto count = _snow ? (3 + int(r() * 3)) : (22 + int(r() * 10));
+	const auto count = _snow ? (1 + int(r() * 2)) : (22 + int(r() * 10));
 	_pieces.reserve(count);
 	const auto origin = QPointF(kRadius, kRadius);
 	for (auto i = 0; i != count; ++i) {
@@ -894,7 +905,7 @@ TypingSpark::TypingSpark(QWidget *window, QPoint center)
 				std::cos(angle) * speed,
 				std::sin(angle) * speed - 6.),
 			float(0.55 + r() * 0.45),
-			float(_snow ? (5. + r() * 6.) : (0.9 + r() * 1.1)),
+			float(_snow ? (3.2 + r() * 3.6) : (0.9 + r() * 1.1)),
 		});
 	}
 	_time.start();
@@ -928,7 +939,7 @@ void TypingSpark::paintEvent(QPaintEvent *) {
 				pos,
 				piece.size,
 				piece.light * 9. + t * 1.5,
-				WithAlpha(FlakeColor(), 0.95 * (1.f - t)));
+				WithAlpha(FlakeColor(), 0.42 * piece.light * (1.f - t)));
 			continue;
 		}
 		p.drawEllipse(pos, piece.size * 0.75, piece.size * 0.75);
@@ -1413,6 +1424,69 @@ void SetBursts(bool enabled) {
 	Stored().setValue(QStringLiteral("bursts"), enabled);
 }
 
+bool &PhotoLightState() {
+	static auto Value = Stored().value(
+		QStringLiteral("photoLight"),
+		true).toBool();
+	return Value;
+}
+
+bool PhotoLight() {
+	return PhotoLightState() && !Weak();
+}
+
+void SetPhotoLight(bool enabled) {
+	PhotoLightState() = enabled;
+	Stored().setValue(QStringLiteral("photoLight"), enabled);
+}
+
+// The light never leaves the lines of its own message, so other messages
+// may be painted without it.
+void PaintLight(
+		QPainter &p,
+		QRect bubble,
+		int left,
+		int right,
+		const QColor &color) {
+	if (!color.isValid() || bubble.isEmpty()) {
+		return;
+	}
+	const auto reach = double(style::ConvertScale(64));
+	const auto half = bubble.height() / 2.;
+	auto gradient = QRadialGradient(QPointF(), 1.);
+	constexpr auto kSteps = 8;
+	for (auto i = 0; i <= kSteps; ++i) {
+		const auto x = i / double(kSteps);
+		const auto y = (1. - x) * (1. - x);
+		gradient.setColorAt(x, WithAlpha(color, 0.62 * y));
+	}
+	const auto side = [&](double x, QRectF clip) {
+		if (clip.width() <= 0.) {
+			return;
+		}
+		p.save();
+		p.setClipRect(clip, Qt::IntersectClip);
+		p.translate(x, bubble.y() + half);
+		p.scale(reach, half);
+		p.fillRect(QRectF(-1., -1., 2., 2.), gradient);
+		p.restore();
+	};
+	const auto edge = double(style::ConvertScale(8));
+	const auto from = std::max(bubble.x() - reach, double(left));
+	side(bubble.x() + edge, QRectF(
+		from,
+		bubble.y(),
+		bubble.x() + edge * 2. - from,
+		bubble.height()));
+	const auto end = bubble.x() + bubble.width();
+	const auto till = std::min(end + reach, double(right));
+	side(end - edge, QRectF(
+		end - edge * 2.,
+		bubble.y(),
+		till - end + edge * 2.,
+		bubble.height()));
+}
+
 QString OwnWord() {
 	return Stored().value(QStringLiteral("ownWord")).toString();
 }
@@ -1586,6 +1660,9 @@ namespace {
 		Scaled(1)));
 }
 
+// How dark the header of a chat is at its bottom edge.
+constexpr auto kUnderEnd = 0.5;
+
 class FadeWidget final : public QWidget {
 public:
 	explicit FadeWidget(QWidget *parent) : QWidget(parent) {
@@ -1598,12 +1675,14 @@ public:
 protected:
 	void paintEvent(QPaintEvent *e) override {
 		// Eased steps, a plain gradient has a visible edge.
+		const auto from = property("sandUnder").toBool() ? kUnderEnd : 1.;
 		auto gradient = QLinearGradient(0, 0, 0, height());
 		constexpr auto kSteps = 12;
 		for (auto i = 0; i <= kSteps; ++i) {
 			const auto x = i / double(kSteps);
 			auto color = Bg();
-			color.setAlphaF(1. - x * x * x * (x * (x * 6. - 15.) + 10.));
+			color.setAlphaF(
+				from * (1. - x * x * x * (x * (x * 6. - 15.) + 10.)));
 			gradient.setColorAt(x, color);
 		}
 		QPainter(this).fillRect(rect(), gradient);
@@ -1781,6 +1860,53 @@ void RoundPanel(QWidget *widget) {
 	new PanelEdge(widget);
 }
 
+QColor Blend(const QColor &a, const QColor &b, double part) {
+	return Mix(a, b, part);
+}
+
+void PaintSpin(
+		QPainter &p,
+		QRect rect,
+		int form,
+		double angle,
+		const QColor &color) {
+	if (rect.isEmpty()) {
+		return;
+	}
+	constexpr auto kLevels = 4;
+	const auto count = Weak() ? 1800 : 4200;
+	const auto grains = BuildForm(
+		std::clamp(form, 0, kForms - 1),
+		float(std::fmod(angle, double(kTwoPi))),
+		count);
+	const auto center = QRectF(rect).center();
+	const auto scale = std::min(rect.width() / 3.3, rect.height() / 2.2);
+	auto points = std::array<std::vector<QPointF>, kLevels>();
+	for (const auto &grain : grains) {
+		if (grain.light > 0.f) {
+			const auto level = std::clamp(
+				int(grain.light * kLevels / 0.9f),
+				0,
+				kLevels - 1);
+			points[level].push_back(
+				center + QPointF(grain.x * scale, grain.y * scale));
+		}
+	}
+	p.save();
+	p.setRenderHint(QPainter::Antialiasing);
+	for (auto i = 0; i != kLevels; ++i) {
+		if (points[i].empty()) {
+			continue;
+		}
+		auto pen = QPen(WithAlpha(color, 0.35 + 0.65 * i / (kLevels - 1)));
+		pen.setWidthF(style::ConvertScale(10) / 10. * (0.95 + 0.15 * i));
+		pen.setCapStyle(Qt::RoundCap);
+		p.setPen(pen);
+		p.drawPoints(points[i].data(), int(points[i].size()));
+	}
+	p.restore();
+}
+
 int CardSide() {
 	return Scaled(12);
 }
@@ -1922,7 +2048,7 @@ int Lead(bool button) {
 	return Scaled(button ? 4 : 18);
 }
 
-void Fade(QWidget *scroll) {
+void Fade(QWidget *scroll, bool under) {
 	if (!scroll) {
 		return;
 	}
@@ -1943,8 +2069,74 @@ void Fade(QWidget *scroll) {
 		appear->setGeometry(scroll->rect());
 		appear->raise();
 	}
-	fade->setGeometry(0, 0, scroll->width(), Scaled(52));
+	if (fade->property("sandUnder").toBool() != under) {
+		fade->setProperty("sandUnder", under);
+		fade->update();
+	}
+	fade->setGeometry(0, 0, scroll->width(), Scaled(under ? 30 : 52));
 	fade->raise();
+}
+
+void PaintHeadShade(QPainter &p, QRect rect) {
+	auto gradient = QLinearGradient(rect.topLeft(), rect.bottomLeft());
+	gradient.setColorAt(0., WithAlpha(Bg(), 0.88));
+	gradient.setColorAt(0.62, WithAlpha(Bg(), 0.82));
+	gradient.setColorAt(1., WithAlpha(Bg(), kUnderEnd));
+	p.fillRect(rect, gradient);
+}
+
+QColor MainColor(const QImage &picture) {
+	if (picture.isNull()) {
+		return QColor();
+	}
+	const auto small1 = picture.scaled(
+		40,
+		40,
+		Qt::IgnoreAspectRatio,
+		Qt::SmoothTransformation
+	).convertToFormat(QImage::Format_ARGB32);
+	auto r = 0., g = 0., b = 0., weight = 0., vivid = 0.;
+	for (auto y = 0; y != small1.height(); ++y) {
+		const auto line = reinterpret_cast<const QRgb*>(
+			small1.constScanLine(y));
+		for (auto x = 0; x != small1.width(); ++x) {
+			const auto c = line[x];
+			if (qAlpha(c) < 128) {
+				continue;
+			}
+			const auto high = std::max({ qRed(c), qGreen(c), qBlue(c) });
+			const auto low = std::min({ qRed(c), qGreen(c), qBlue(c) });
+			const auto chroma = (high - low) / 255.;
+			const auto w = chroma * chroma * (high / 255.) + 0.0004;
+			r += qRed(c) * w;
+			g += qGreen(c) * w;
+			b += qBlue(c) * w;
+			weight += w;
+			vivid += chroma;
+		}
+	}
+	const auto total = small1.width() * small1.height();
+	if (weight <= 0. || vivid / total < 0.045) {
+		return QColor();
+	}
+	auto h = 0.f, s = 0.f, v = 0.f;
+	QColor(
+		int(std::lround(r / weight)),
+		int(std::lround(g / weight)),
+		int(std::lround(b / weight))).getHsvF(&h, &s, &v);
+	return QColor::fromHsvF(
+		std::max(h, 0.f),
+		std::min(s * 1.08f, 0.85f),
+		std::clamp(v, 0.55f, 0.85f));
+}
+
+QLinearGradient TintGradient(const QColor &tint, int height) {
+	auto result = QLinearGradient(0, 0, 0, std::max(height, 1));
+	result.setColorAt(0., Mix(Bg(), tint, 0.78));
+	result.setColorAt(0.32, Mix(Bg(), tint, 0.54));
+	result.setColorAt(0.66, Mix(Bg(), tint, 0.24));
+	result.setColorAt(1., Bg());
+	return result;
 }
 
 QString Word(const char *english, const char *russian) {

@@ -685,7 +685,10 @@ void TopBarActionButton::paintEvent(QPaintEvent *e) {
 	[[nodiscard]] float64 sandOpened() const;
 	void sandToggle();
 	void sandApply();
+	void sandLoadPhoto();
 	void sandRefreshPhoto();
+	bool sandRefreshTint();
+	void sandPaintTint(QPainter &p, QRect clip);
 	void paintSandPhoto(QPainter &p, float64 opened);
 '''),
         ('	base::unique_qptr<Ui::AbstractButton> _userpicButton;\n', '''	base::unique_qptr<Ui::AbstractButton> _userpicButton;
@@ -694,8 +697,10 @@ void TopBarActionButton::paintEvent(QPaintEvent *e) {
 	Ui::Animations::Simple _sandOpenAnimation;
 	rpl::variable<int> _sandExtra = 0;
 	QImage _sandPhoto;
+	int _sandPhotoReady = 0;
+	QColor _sandTint;
+	InMemoryKey _sandTintKey;
 	std::shared_ptr<Data::PhotoMedia> _sandPhotoMedia;
-	rpl::lifetime _sandPhotoLifetime;
 '''))
     edit(S('info/profile/info_profile_pills.cpp'),
         ('	return _pillsReserve.value() | rpl::map([=] {\n', '	return rpl::merge(\n		_pillsReserve.value(),\n		_sandExtra.changes()\n	) | rpl::map([=] {\n'))
@@ -737,11 +742,6 @@ void TopBar::sandToggle() {
 	_sandOpen = !_sandOpen;
 	if (_sandOpen) {
 		sandRefreshPhoto();
-		_peer->session().downloaderTaskFinished(
-		) | rpl::on_next([=] {
-			sandRefreshPhoto();
-			update();
-		}, _sandPhotoLifetime);
 	}
 	_sandOpenAnimation.start(
 		[=] { sandApply(); },
@@ -759,11 +759,6 @@ void TopBar::sandApply() {
 		QWidget::setMaximumHeight(QWidget::maximumHeight() - applied + extra);
 		_sandExtra = extra;
 	}
-	if (!_sandOpen && !_sandOpenAnimation.animating()) {
-		_sandPhotoLifetime.destroy();
-		_sandPhotoMedia = nullptr;
-		_sandPhoto = QImage();
-	}
 	for (const auto &gift : _pinnedToTopGifts) {
 		if (gift.button) {
 			gift.button->setVisible(opened <= 0.);
@@ -773,33 +768,115 @@ void TopBar::sandApply() {
 	update();
 }
 
+// The large photo is loaded together with the profile, not on a click.
+void TopBar::sandLoadPhoto() {
+	if (_topicIconView || _savedMessages) {
+		return;
+	}
+	sandRefreshPhoto();
+	sandRefreshTint();
+	rpl::merge(
+		_peer->session().downloaderTaskFinished() | rpl::to_empty,
+		_peer->session().changes().peerUpdates(
+			_peer,
+			Data::PeerUpdate::Flag::Photo
+				| Data::PeerUpdate::Flag::FullInfo
+		) | rpl::to_empty
+	) | rpl::on_next([=] {
+		const auto was = _sandPhotoReady;
+		sandRefreshPhoto();
+		if (_sandPhotoReady != was) {
+			_userpicUniqueKey = InMemoryKey();
+			update();
+		}
+		if (sandRefreshTint()) {
+			adjustColors(_sandTint.isValid()
+				? std::optional<QColor>(Ui::BlendColors(
+					_sandTint,
+					Ui::Sand::Bg(),
+					0.55))
+				: std::nullopt);
+		}
+	}, lifetime());
+}
+
+// The profile takes the color of the photo, black and white stays black.
+bool TopBar::sandRefreshTint() {
+	const auto key = _peer->userpicUniqueKey(_userpicView);
+	if (_sandTintKey == key) {
+		return false;
+	}
+	_sandTintKey = key;
+	static const auto Demo = !qEnvironmentVariableIsEmpty("SANDGRAM_DEMO");
+	const auto tint = (Demo && peerToUser(_peer->id).bare == 1003)
+		? QColor(214, 122, 74)
+		: _peer->hasUserpic()
+		? Ui::Sand::MainColor(
+			PeerData::GenerateUserpicImage(_peer, _userpicView, 64, 0))
+		: QColor();
+	if (_sandTint == tint) {
+		return false;
+	}
+	_sandTint = tint;
+	return true;
+}
+
+void TopBar::sandPaintTint(QPainter &p, QRect clip) {
+	const auto gradient = Ui::Sand::TintGradient(_sandTint, height());
+	if (!clipTouchesRoundedCorners(clip)) {
+		p.fillRect(clip, gradient);
+		return;
+	}
+	auto path = QPainterPath();
+	const auto radius = st::boxRadius;
+	path.addRoundedRect(
+		rect() + QMargins{ 0, 0, 0, radius + 1 },
+		radius,
+		radius);
+	auto hq = PainterHighQualityEnabler(p);
+	p.fillPath(path, gradient);
+}
+
 void TopBar::sandRefreshPhoto() {
 	constexpr auto kSide = 640;
 	const auto id = _peer->userpicPhotoId();
-	if (id) {
+	const auto known = id && (id != PeerData::kUnknownPhotoId);
+	if (known) {
 		const auto photo = _peer->owner().photo(id);
 		if (!_sandPhotoMedia || _sandPhotoMedia->owner() != photo) {
 			_sandPhotoMedia = photo->createMediaView();
-			_sandPhotoMedia->wanted(
+			_sandPhoto = QImage();
+			_sandPhotoReady = 0;
+		}
+		// The places of the files may come later, with the full info.
+		if (_sandPhotoReady < 2) {
+			for (const auto size : {
 				Data::PhotoSize::Large,
-				_peer->userpicPhotoOrigin());
-		}
-		if (const auto large = _sandPhotoMedia->image(
-				Data::PhotoSize::Large)) {
-			if (_sandPhoto.width() != large->width()) {
-				_sandPhoto = large->original();
+				Data::PhotoSize::Thumbnail,
+			}) {
+				_sandPhotoMedia->wanted(size, _peer->userpicPhotoOrigin());
 			}
-			return;
+			if (const auto large = _sandPhotoMedia->image(
+					Data::PhotoSize::Large)) {
+				_sandPhoto = large->original();
+				_sandPhotoReady = 2;
+			} else if (_sandPhotoReady < 1) {
+				if (const auto middle = _sandPhotoMedia->image(
+						Data::PhotoSize::Thumbnail)) {
+					_sandPhoto = middle->original();
+					_sandPhotoReady = 1;
+				}
+			}
 		}
+	} else if (_sandPhotoMedia) {
+		_sandPhotoMedia = nullptr;
+		_sandPhoto = QImage();
+		_sandPhotoReady = 0;
 	}
-	if (_sandPhoto.isNull()) {
+	if (!_sandPhotoReady && (_sandOpen || _sandPhoto.isNull())) {
 		_sandPhoto = (id || _peer->hasUserpic())
 			? PeerData::GenerateUserpicImage(_peer, _userpicView, kSide, 0)
-			: Ui::Sand::SquareUserpic(
-				Ui::EmptyUserpic::ExternalName().isEmpty()
-					? _peer->name()
-					: _peer->name(),
-				kSide);
+			: Ui::Sand::SquareUserpic(_peer->name(), kSide);
 	}
 }
 
@@ -1131,7 +1208,7 @@ void BuildSandgram(SectionBuilder &builder) {
 		}, lines->lifetime());
 	}
 	builder.addSkip();
-	builder.addDividerText(rpl::single(Ui::Sand::Word("Sandgram 0.09 by woyd", "Sandgram 0.09, автор woyd")));
+	builder.addDividerText(rpl::single(Ui::Sand::Word("Sandgram 0.10 by woyd", "Sandgram 0.10, автор woyd")));
 }
 
 """

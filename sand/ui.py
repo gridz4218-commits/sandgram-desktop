@@ -149,7 +149,20 @@ def apply(root, S, edit):
         ('	_attachBotsMenu->moveToLeft(\n			0,\n', '	_attachBotsMenu->moveToLeft(\n			gap,\n'),
         ('myrtlrect(\n		0,\n		bottom - _botStart->height(),\n		width(),\n', 'myrtlrect(\n		gap,\n		bottom - _botStart->height(),\n		width() - 2 * gap,\n'),
         ('	if (_sendRestriction) {\n		_sendRestriction->setGeometry(fullWidthButtonRect);\n	}\n',
-         '''	const auto round = [&](QWidget *widget) {
+         '''	// A capsule in the middle instead of a bar on the whole width.
+	const auto capsuleWidth = std::min(
+		width() - 2 * gap,
+		style::ConvertScale(330));
+	const auto capsule = QRect(
+		(width() - capsuleWidth) / 2,
+		bottom - _botStart->height(),
+		capsuleWidth,
+		_botStart->height());
+	_botStart->setGeometry(capsule);
+	_unblock->setGeometry(capsule);
+	_joinChannel->setGeometry(capsule);
+	_muteUnmute->setGeometry(capsule);
+	const auto round = [&](QWidget *widget) {
 		Ui::Sand::RoundWidget(widget, fullWidthButtonRect.height() / 2);
 	};
 	round(_botStart.data());
@@ -175,7 +188,7 @@ def apply(root, S, edit):
         ('	_voiceRecordBar->resizeToWidth(width);\n', '	_voiceRecordBar->resizeToWidth(width - 2 * gap);\n'),
         ('	_topBars->move(tabsLeftSkip, ', '	_topBars->move(tabsLeftSkip + gap, '),
         ('		scrollAreaTop - _topBars->y() + st::lineWidth);\n',
-         '		scrollAreaTop - _topBars->y() + st::lineWidth);\n	Ui::Sand::RoundWidget(_topBars.get(), 2 * Ui::Sand::Gap());\n	Ui::Sand::Fade(_scroll.data());\n'),
+         '		scrollAreaTop - _topBars->y() + st::lineWidth);\n	Ui::Sand::RoundWidget(_topBars.get(), 2 * Ui::Sand::Gap());\n	Ui::Sand::Fade(_scroll.data(), true);\n'),
         ('		width - topShadowLeft - topShadowRight,\n		st::lineWidth);', '		width - topShadowLeft - topShadowRight,\n		0);')))
     body(path, 'void HistoryWidget::updateHistoryGeometry(', swap(
         ('	if (isChoosingTheme()) {\n', '	if (!isChoosingTheme()) {\n		newScrollHeight -= Ui::Sand::Bottom() + Ui::Sand::Gap() / 2;\n	}\n	if (isChoosingTheme()) {\n')))

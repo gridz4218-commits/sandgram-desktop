@@ -185,7 +185,7 @@ def figures(S, edit):
         ('#include "ui/effects/sand.h"\n', '#include "ui/effects/sand.h"\n#include "ui/effects/sand_badges.h"\n#include "core/file_utilities.h"\n#include "mainwidget.h"\n#include "ui/widgets/fields/input_field.h"\n'),
         ('void BuildInterfaceScale(SectionBuilder &builder);\n', OWN + 'void BuildInterfaceScale(SectionBuilder &builder);\n'),
         ('	builder.addSkip();\n	builder.addDivider();\n	builder.addSkip();\n	builder.addSubsectionTitle(rpl::single(Ui::Sand::Word("Sand", "Песок")));\n', PROFILE + '	builder.addSkip();\n	builder.addDivider();\n	builder.addSkip();\n	builder.addSubsectionTitle(rpl::single(Ui::Sand::Word("Sand", "Песок")));\n'),
-        ('	builder.addSkip();\n	builder.addDividerText(rpl::single(Ui::Sand::Word("Sandgram 0.09 by woyd", "Sandgram 0.09, автор woyd")));\n', ADMIN + '	builder.addSkip();\n	builder.addDividerText(rpl::single(Ui::Sand::Word("Sandgram 0.09 by woyd", "Sandgram 0.09, автор woyd")));\n'))
+        ('	builder.addSkip();\n	builder.addDividerText(rpl::single(Ui::Sand::Word("Sandgram 0.10 by woyd", "Sandgram 0.10, автор woyd")));\n', ADMIN + '	builder.addSkip();\n	builder.addDividerText(rpl::single(Ui::Sand::Word("Sandgram 0.10 by woyd", "Sandgram 0.10, автор woyd")));\n'))
 
 
 OWN = r"""void SandWordBox(
@@ -298,7 +298,18 @@ PROFILE = r"""	builder.addButton({
 	}
 """
 
-ADMIN = r"""	if (SandBadges::Admin(builder.session())) {
+ADMIN = r"""	builder.addButton({
+		.id = u"sandgram/report"_q,
+		.title = rpl::single(Ui::Sand::Word(
+			"Report a problem",
+			"Сообщить о баге")),
+		.icon = { &st::menuIconReport },
+		.onClick = [window = builder.controller()] {
+			SandBadges::Report(window);
+		},
+		.keywords = { u"sandgram"_q, u"bug"_q, u"problem"_q },
+	});
+	if (SandBadges::Admin(builder.session())) {
 		builder.addSkip();
 		builder.addDivider();
 		builder.addSkip();

@@ -5,6 +5,17 @@ License: GPL-3.0-or-later with OpenSSL exception, same as Telegram Desktop.
 #include "ui/effects/sand_badges.h"
 
 #include "api/api_common.h"
+#include "boxes/peers/edit_participants_box.h"
+#include "core/application.h"
+#include "dialogs/dialogs_key.h"
+#include "data/data_chat_participant_status.h"
+#include "inline_bots/bot_attach_web_view.h"
+#include "window/window_session_controller_link_info.h"
+#include <QtCore/QSysInfo>
+#include <QtGui/QClipboard>
+#include <QtGui/QGuiApplication>
+#include "ui/effects/sand_update.h"
+#include "styles/style_menu_icons.h"
 #include "apiwrap.h"
 #include "data/data_changes.h"
 #include "data/data_channel.h"
@@ -31,6 +42,8 @@ License: GPL-3.0-or-later with OpenSSL exception, same as Telegram Desktop.
 #include "styles/style_boxes.h"
 #include "styles/style_layers.h"
 
+#include <QtCore/QDate>
+#include <QtCore/QDateTime>
 #include <QtCore/QJsonArray>
 #include <QtCore/QJsonDocument>
 #include <QtCore/QJsonObject>
@@ -70,16 +83,25 @@ constexpr auto kTitleLimit = 40;
 struct Entry {
 	DocumentId mark = 0;
 	QString title;
+	QDate till; // Null is forever.
 
 	friend inline bool operator==(const Entry&, const Entry&) = default;
 };
 using List = base::flat_map<uint64, Entry>;
 
+// One message of the channel. A line below the first one has the date when
+// the badge ends and who has given it.
+struct Record {
+	int id = 0;
+	TimeId date = 0;
+	QString text;
+};
+
 struct Loader {
 	base::weak_ptr<Main::Session> session;
 	QString username;
 	ChannelData *channel = nullptr;
-	std::vector<QString> texts; // From new to old.
+	std::vector<Record> records; // From new to old.
 };
 
 constexpr auto kPlay = crl::time(760);
@@ -278,8 +300,20 @@ void OwnMark::paint(QPainter &p, const Context &context) {
 }
 
 // "+ user mark title" gives a mark, "- user" takes it back.
+[[nodiscard]] QString Meta(const QString &text, QChar sign) {
+	const auto lines = text.trimmed().split('\n');
+	for (const auto &part : lines.mid(1).join(' ').split(' ')) {
+		if (part.startsWith(sign)) {
+			return part.mid(1);
+		}
+	}
+	return QString();
+}
+
 void Apply(List &list, const QString &text) {
-	const auto parts = text.trimmed().split(' ', Qt::SkipEmptyParts);
+	const auto parts = text.trimmed().section('\n', 0, 0).split(
+		' ',
+		Qt::SkipEmptyParts);
 	if (parts.size() < 2) {
 		return;
 	}
@@ -293,6 +327,7 @@ void Apply(List &list, const QString &text) {
 			list[user] = Entry{
 				.mark = mark,
 				.title = QStringList(parts.mid(3)).join(' ').left(kTitleLimit),
+				.till = QDate::fromString(Meta(text, '~'), u"yyyyMMdd"_q),
 			};
 		}
 	}
@@ -330,8 +365,30 @@ void Apply(List &list, const QString &text) {
 	return Result;
 }
 
+// People who get a new version before the others.
+[[nodiscard]] base::flat_set<uint64> &Testers() {
+	static auto Result = base::flat_set<uint64>();
+	return Result;
+}
+
+// Everything that was done in the panel, from new to old.
+[[nodiscard]] std::vector<Record> &Journal() {
+	static auto Result = std::vector<Record>();
+	return Result;
+}
+
+[[nodiscard]] bool Ended(const Entry &entry) {
+	return entry.till.isValid() && (entry.till < QDate::currentDate());
+}
+
 [[nodiscard]] uint64 &Trusted() {
 	static auto Result = uint64(0);
+	return Result;
+}
+
+// The file on GitHub names the channel, so it is really the own one.
+[[nodiscard]] bool &Confirmed() {
+	static auto Result = false;
 	return Result;
 }
 
@@ -385,7 +442,10 @@ void Replace(List &&now) {
 		lines.push_back(u"+ %1 %2 %3"_q
 			.arg(id)
 			.arg(entry.mark)
-			.arg(entry.title));
+			.arg(entry.title)
+			+ (entry.till.isValid()
+				? (u"\n~"_q + entry.till.toString(u"yyyyMMdd"_q))
+				: QString()));
 	}
 	Stored().setValue(u"badges"_q, lines);
 	for (const auto &[id, entry] : was) {
@@ -401,6 +461,76 @@ void Replace(List &&now) {
 	}
 }
 
+// "! text" is a message for everyone, it is shown once.
+void Announce(not_null<Main::Session*> session, const Record &record) {
+	constexpr auto kFresh = 14 * 86400;
+	const auto text = record.text.trimmed().mid(1).trimmed();
+	const auto seen = Stored().value(u"announceSeen"_q).toInt();
+	if (record.id <= seen) {
+		return;
+	}
+	const auto old = (QDateTime::currentSecsSinceEpoch() - record.date)
+		> kFresh;
+	if (text.isEmpty() || old) {
+		Stored().setValue(u"announceSeen"_q, record.id);
+		return;
+	}
+	for (const auto &window : session->windows()) {
+		Stored().setValue(u"announceSeen"_q, record.id);
+		window->show(Box([=](not_null<Ui::GenericBox*> box) {
+			box->setTitle(rpl::single(u"Sandgram"_q));
+			box->addRow(object_ptr<Ui::FlatLabel>(
+				box,
+				text.left(1000),
+				st::boxLabel));
+			box->addButton(
+				rpl::single(Ui::Sand::Word("Got it", "Понятно")),
+				[=] { box->closeBox(); });
+		}));
+		break;
+	}
+}
+
+// "t+ user" and "t- user" change the list of testers.
+void ApplyTester(base::flat_set<uint64> &list, const QString &text) {
+	const auto parts = text.trimmed().section('\n', 0, 0).split(
+		' ',
+		Qt::SkipEmptyParts);
+	const auto user = (parts.size() > 1) ? parts[1].toULongLong() : 0;
+	if (!user) {
+		return;
+	} else if (parts[0] == u"t+"_q) {
+		list.emplace(user);
+	} else if (parts[0] == u"t-"_q) {
+		list.remove(user);
+	}
+}
+
+void ApplyRecords(
+		not_null<Main::Session*> session,
+		std::vector<Record> &&records) {
+	if (!Confirmed()) {
+		// Anybody could take the name of the channel before the author, so
+		// these things work only when the file on GitHub names it.
+		Journal() = std::move(records);
+		return;
+	}
+	auto testers = base::flat_set<uint64>();
+	for (auto i = records.rbegin(); i != records.rend(); ++i) {
+		ApplyTester(testers, i->text);
+	}
+	Testers() = std::move(testers);
+	SandUpdate::SetTester(Testers().contains(
+		uint64(peerToUser(session->userPeerId()).bare)));
+	const auto news = ranges::find_if(records, [](const Record &record) {
+		return record.text.trimmed().startsWith('!');
+	});
+	if (news != end(records)) {
+		Announce(session, *news);
+	}
+	Journal() = std::move(records);
+}
+
 void RequestPage(not_null<Main::Session*> session, int offset, int page) {
 	const auto loader = LoaderFor(session);
 	if (!loader || !loader->channel) {
@@ -409,12 +539,12 @@ void RequestPage(not_null<Main::Session*> session, int offset, int page) {
 	const auto finish = [=] {
 		if (const auto loader = LoaderFor(session)) {
 			auto list = Fixed();
-			const auto &texts = loader->texts;
-			for (auto i = texts.rbegin(); i != texts.rend(); ++i) {
-				Apply(list, *i);
+			auto records = base::take(loader->records);
+			for (auto i = records.rbegin(); i != records.rend(); ++i) {
+				Apply(list, i->text);
 			}
-			loader->texts.clear();
 			Replace(WithPending(std::move(list)));
+			ApplyRecords(session, std::move(records));
 		}
 	};
 	session->api().request(MTPmessages_GetHistory(
@@ -439,7 +569,11 @@ void RequestPage(not_null<Main::Session*> session, int offset, int page) {
 				++count;
 				message.match([&](const MTPDmessage &data) {
 					last = data.vid().v;
-					loader->texts.push_back(qs(data.vmessage()));
+					loader->records.push_back({
+						.id = data.vid().v,
+						.date = data.vdate().v,
+						.text = qs(data.vmessage()),
+					});
 				}, [&](const auto &data) {
 					last = data.vid().v;
 				});
@@ -459,7 +593,7 @@ void Resolve(not_null<Main::Session*> session, const QString &username) {
 		return;
 	}
 	if (loader->channel && loader->username == username) {
-		loader->texts.clear();
+		loader->records.clear();
 		RequestPage(session, 0, 0);
 		return;
 	}
@@ -488,7 +622,7 @@ void Resolve(not_null<Main::Session*> session, const QString &username) {
 			return;
 		}
 		loader->channel = channel;
-		loader->texts.clear();
+		loader->records.clear();
 		RequestPage(session, 0, 0);
 	}).fail([=] {
 		// Nobody has made the channel yet.
@@ -516,6 +650,7 @@ void Refresh(not_null<Main::Session*> session) {
 		}
 		Fixed() = std::move(fixed);
 		const auto channel = root.value(u"channel"_q).toString();
+		Confirmed() = !channel.isEmpty();
 		Trusted() = root.value(u"id"_q).toString().toULongLong();
 		if (const auto strong = weak.get()) {
 			Resolve(strong, channel.isEmpty()
@@ -543,6 +678,19 @@ public:
 	void show(const std::vector<not_null<DocumentData*>> &list);
 	[[nodiscard]] DocumentId chosen() const {
 		return _chosen;
+	}
+	void choose(DocumentId id) {
+		if (id && !ranges::contains(_ids, id)) {
+			_ids.insert(begin(_ids), id);
+			_emoji.insert(
+				begin(_emoji),
+				_session->data().customEmojiManager().create(
+					id,
+					[=] { update(); }));
+			resizeToWidth(width());
+		}
+		_chosen = id;
+		update();
 	}
 	void setChanged(Fn<void()> callback) {
 		_changed = std::move(callback);
@@ -708,6 +856,24 @@ void Post(
 	auto list = Current();
 	Apply(list, text);
 	Replace(std::move(list));
+	ApplyTester(Testers(), text);
+	auto &journal = Journal();
+	journal.insert(begin(journal), Record{
+		.date = TimeId(QDateTime::currentSecsSinceEpoch()),
+		.text = text,
+	});
+}
+
+// The second line of a message: till what day and who has given it.
+[[nodiscard]] QString MetaLine(
+		not_null<Main::Session*> session,
+		QDate till = QDate()) {
+	return u"\n"_q
+		+ (till.isValid()
+			? (u"~"_q + till.toString(u"yyyyMMdd"_q) + ' ')
+			: QString())
+		+ u"^"_q
+		+ QString::number(peerToUser(session->userPeerId()).bare);
 }
 
 void SendPending(not_null<Window::SessionController*> controller) {
@@ -886,20 +1052,52 @@ public:
 	Issued(
 		QWidget *parent,
 		not_null<Main::Session*> session,
-		Fn<void(uint64)> remove)
+		Fn<void(uint64)> remove,
+		Fn<void(uint64)> edit = nullptr,
+		bool testers = false)
 	: RpWidget(parent)
 	, _session(session)
-	, _remove(std::move(remove)) {
+	, _remove(std::move(remove))
+	, _edit(std::move(edit))
+	, _testers(testers) {
 		setMouseTracking(true);
+		refresh();
+	}
+
+	void search(const QString &text) {
+		_query = text.trimmed().toLower();
 		refresh();
 	}
 
 	void refresh() {
 		_rows.clear();
+		if (_testers) {
+			for (const auto id : Testers()) {
+				_rows.push_back({ .id = id });
+			}
+			resizeToWidth(width());
+			update();
+			return;
+		}
 		for (const auto &[id, entry] : Current()) {
+			const auto user = _session->data().userLoaded(UserId(id));
+			if (!_query.isEmpty()
+				&& !QString::number(id).contains(_query)
+				&& !entry.title.toLower().contains(_query)
+				&& !(user && (user->name().toLower().contains(_query)
+					|| user->username().toLower().contains(_query)))) {
+				continue;
+			}
 			_rows.push_back({
 				.id = id,
-				.title = entry.title,
+				.title = Ended(entry)
+					? Ui::Sand::Word("ended", "срок вышел")
+					: entry.till.isValid()
+					? (entry.title
+						+ (entry.title.isEmpty() ? QString() : u", "_q)
+						+ Ui::Sand::Word("till ", "до ")
+						+ entry.till.toString(u"dd.MM.yyyy"_q))
+					: entry.title,
 				.mark = _session->data().customEmojiManager().create(
 					entry.mark,
 					[=] { update(); }),
@@ -949,13 +1147,15 @@ protected:
 				QRect(left, top + Px(6), area.x() - left, Px(18)),
 				Qt::AlignLeft | Qt::AlignVCenter,
 				name);
-			row.mark->paint(p, {
-				.textColor = Ui::Sand::Fg(),
-				.now = crl::now(),
-				.position = QPoint(
-					left + metrics.horizontalAdvance(name) + Px(4),
-					top + Px(15) - row.mark->width() / 2),
-			});
+			if (row.mark) {
+				row.mark->paint(p, {
+					.textColor = Ui::Sand::Fg(),
+					.now = crl::now(),
+					.position = QPoint(
+						left + metrics.horizontalAdvance(name) + Px(4),
+						top + Px(15) - row.mark->width() / 2),
+				});
+			}
 			p.setFont(PanelFont(11, false));
 			p.setPen(Ui::Sand::Sub());
 			p.drawText(
@@ -983,6 +1183,11 @@ protected:
 		const auto index = find(e->pos());
 		if (index >= 0) {
 			_remove(_rows[index].id);
+			return;
+		}
+		const auto line = e->pos().y() / Row();
+		if (_edit && line >= 0 && line < int(_rows.size())) {
+			_edit(_rows[line].id);
 		}
 	}
 
@@ -1015,38 +1220,92 @@ private:
 
 	const not_null<Main::Session*> _session;
 	const Fn<void(uint64)> _remove;
+	const Fn<void(uint64)> _edit;
+	const bool _testers = false;
+	QString _query;
 	std::vector<Line> _rows;
 
 };
 
-void Panel(
+// For how long: forever, a week, a month, a year.
+class Term final : public Ui::RpWidget {
+public:
+	explicit Term(QWidget *parent) : RpWidget(parent) {
+		setCursor(style::cur_pointer);
+	}
+
+	void set(QDate till) {
+		_fixed = till;
+		_chosen = till.isValid() ? -1 : 0;
+		update();
+	}
+	[[nodiscard]] QDate till() const {
+		const auto today = QDate::currentDate();
+		switch (_chosen) {
+		case 1: return today.addDays(7);
+		case 2: return today.addMonths(1);
+		case 3: return today.addYears(1);
+		case -1: return _fixed;
+		}
+		return QDate();
+	}
+
+protected:
+	int resizeGetHeight(int newWidth) override {
+		return Px(48);
+	}
+	void paintEvent(QPaintEvent *e) override {
+		auto p = QPainter(this);
+		p.setFont(PanelFont(12, true));
+		for (auto i = 0; i != 4; ++i) {
+			const auto area = cell(i);
+			Ui::Sand::PaintPanel(
+				p,
+				area,
+				(i == _chosen) ? Ui::Sand::Accent() : Ui::Sand::Panel());
+			p.setPen((i == _chosen) ? Ui::Sand::OnAccent() : Ui::Sand::Fg());
+			p.drawText(area, Qt::AlignCenter, text(i));
+		}
+	}
+	void mousePressEvent(QMouseEvent *e) override {
+		for (auto i = 0; i != 4; ++i) {
+			if (cell(i).contains(e->pos())) {
+				_chosen = i;
+				update();
+			}
+		}
+	}
+
+private:
+	[[nodiscard]] QRect cell(int index) const {
+		const auto gap = Px(6);
+		const auto wide = (width() - 3 * gap) / 4;
+		return QRect(index * (wide + gap), Px(12), wide, Px(32));
+	}
+	[[nodiscard]] static QString text(int index) {
+		using Ui::Sand::Word;
+		switch (index) {
+		case 1: return Word("Week", "Неделя");
+		case 2: return Word("Month", "Месяц");
+		case 3: return Word("Year", "Год");
+		}
+		return Word("Forever", "Навсегда");
+	}
+
+	int _chosen = 0;
+	QDate _fixed;
+
+};
+
+void GiveBox(
 		not_null<Ui::GenericBox*> box,
-		not_null<Window::SessionController*> controller) {
+		not_null<Window::SessionController*> controller,
+		uint64 edit) {
 	using Ui::Sand::Word;
 	const auto session = &controller->session();
-	const auto loader = LoaderFor(session);
-	if (loader && loader->channel && loader->channel->canPostMessages()) {
-		// The badges that were waiting for the channel.
-		SendPending(controller);
-	}
-	box->setTitle(rpl::single(Word("Admin panel", "Админ-панель")));
-	if (loader && !loader->channel) {
-		box->addRow(object_ptr<Ui::FlatLabel>(
-			box,
-			Word(
-				"Only you see the badges now. One press makes a public "
-				"channel for them, and everyone with Sandgram sees them.",
-				"Сейчас значки видишь только ты. Одно нажатие создаст "
-				"публичный канал, и их увидят все, у кого Sandgram."),
-			st::boxLabel));
-		box->addLeftButton(
-			rpl::single(Word("Show to everyone", "Включить для всех")),
-			[=] {
-				MakeChannel(controller, crl::guard(box, [=] {
-					box->closeBox();
-				}));
-			});
-	}
+	box->setTitle(rpl::single(edit
+		? Word("Change the badge", "Изменить значок")
+		: Word("Give a badge", "Выдать значок")));
 	const auto preview = box->addRow(object_ptr<Preview>(box, session));
 	Ui::AddSkip(box->verticalLayout());
 	const auto user = box->addRow(object_ptr<Ui::InputField>(
@@ -1120,19 +1379,19 @@ void Panel(
 		}).send();
 	}, pack->lifetime());
 
-	box->addRow(object_ptr<Ui::FlatLabel>(
-		box,
-		Word("Already given", "Уже выданы"),
-		st::boxLabel));
-	const auto issued = box->lifetime().make_state<QPointer<Issued>>();
-	*issued = box->addRow(object_ptr<Issued>(box, session, [=](uint64 value) {
-		Post(controller, u"- %1"_q.arg(value));
-		if (*issued) {
-			crl::on_main(issued->data(), [=] { (*issued)->refresh(); });
+	const auto term = box->addRow(object_ptr<Term>(box));
+	if (edit) {
+		const auto i = Current().find(edit);
+		user->setText(QString::number(edit));
+		if (i != end(Current())) {
+			title->setText(i->second.title);
+			term->set(i->second.till);
+			picker->choose(i->second.mark);
 		}
-	}));
+	}
+	refresh();
 
-	box->addButton(rpl::single(Word("Give", "Выдать")), [=] {
+	box->addButton(rpl::single(edit ? Word("Save", "Сохранить") : Word("Give", "Выдать")), [=] {
 		const auto value = id();
 		if (!value) {
 			user->showError();
@@ -1144,14 +1403,401 @@ void Panel(
 		Post(controller, u"+ %1 %2 %3"_q
 			.arg(value)
 			.arg(picker->chosen())
-			.arg(caption()));
-		user->setText(QString());
-		if (*issued) {
-			(*issued)->refresh();
-		}
+			.arg(caption())
+			+ MetaLine(session, term->till()));
+		controller->showToast(Word("Done", "Готово"));
+		box->closeBox();
 	});
 	box->addButton(tr::lng_close(), [=] { box->closeBox(); });
 	box->setFocusCallback([=] { user->setFocusFast(); });
+}
+
+void AllBox(
+		not_null<Ui::GenericBox*> box,
+		not_null<Window::SessionController*> controller) {
+	using Ui::Sand::Word;
+	const auto session = &controller->session();
+	box->setTitle(rpl::single(Word("All badges", "Все значки")));
+	const auto search = box->addRow(object_ptr<Ui::InputField>(
+		box,
+		st::defaultInputField,
+		rpl::single(Word("Name, ID or caption", "Имя, ID или подпись"))));
+	const auto issued = box->lifetime().make_state<QPointer<Issued>>();
+	const auto refresh = [=] {
+		if (const auto raw = issued->data()) {
+			crl::on_main(raw, [=] { raw->refresh(); });
+		}
+	};
+	*issued = box->addRow(
+		object_ptr<Issued>(box, session, [=](uint64 value) {
+			Post(controller, u"- %1"_q.arg(value) + MetaLine(session));
+			refresh();
+		}, [=](uint64 value) {
+			box->closeBox();
+			controller->show(Box(GiveBox, controller, value));
+		}),
+		st::boxRowPadding + style::margins(0, Px(12), 0, 0));
+	search->changes() | rpl::on_next([=] {
+		if (const auto raw = issued->data()) {
+			raw->search(search->getLastText());
+		}
+	}, search->lifetime());
+	box->addButton(tr::lng_close(), [=] { box->closeBox(); });
+	box->setFocusCallback([=] { search->setFocusFast(); });
+}
+
+void AnnounceBox(
+		not_null<Ui::GenericBox*> box,
+		not_null<Window::SessionController*> controller) {
+	using Ui::Sand::Word;
+	box->setTitle(rpl::single(Word("Message for everyone", "Сообщение всем")));
+	box->addRow(object_ptr<Ui::FlatLabel>(
+		box,
+		Word(
+			"Everyone who has Sandgram sees it once, within 15 minutes.",
+			"Его один раз увидят все, у кого Sandgram, в течение 15 минут."),
+		st::boxLabel));
+	const auto field = box->addRow(object_ptr<Ui::InputField>(
+		box,
+		st::newGroupDescription,
+		Ui::InputField::Mode::MultiLine,
+		rpl::single(Word("Text", "Текст"))));
+	field->setMaxLength(1000);
+	box->addButton(rpl::single(Word("Send", "Отправить")), [=] {
+		const auto text = field->getLastText().trimmed();
+		if (text.isEmpty()) {
+			field->showError();
+			return;
+		}
+		Post(controller, u"! "_q + text);
+		controller->showToast(Word("Sent", "Отправлено"));
+		box->closeBox();
+	});
+	box->addButton(tr::lng_cancel(), [=] { box->closeBox(); });
+	box->setFocusCallback([=] { field->setFocusFast(); });
+}
+
+void TestersBox(
+		not_null<Ui::GenericBox*> box,
+		not_null<Window::SessionController*> controller) {
+	using Ui::Sand::Word;
+	const auto session = &controller->session();
+	box->setTitle(rpl::single(Word("Testers", "Тестеры")));
+	box->addRow(object_ptr<Ui::FlatLabel>(
+		box,
+		Word(
+			"They get versions marked as a pre-release on GitHub.",
+			"Они получают версии с пометкой «pre-release» на GitHub раньше всех."),
+		st::boxLabel));
+	const auto user = box->addRow(object_ptr<Ui::InputField>(
+		box,
+		st::defaultInputField,
+		rpl::single(Word("ID", "ID человека"))));
+	const auto issued = box->lifetime().make_state<QPointer<Issued>>();
+	const auto refresh = [=] {
+		if (const auto raw = issued->data()) {
+			crl::on_main(raw, [=] { raw->refresh(); });
+		}
+	};
+	*issued = box->addRow(
+		object_ptr<Issued>(box, session, [=](uint64 value) {
+			Post(controller, u"t- %1"_q.arg(value) + MetaLine(session));
+			refresh();
+		}, nullptr, true),
+		st::boxRowPadding + style::margins(0, Px(12), 0, 0));
+	const auto add = [=] {
+		const auto value = user->getLastText().trimmed().toULongLong();
+		if (!value) {
+			user->showError();
+			return;
+		}
+		Post(controller, u"t+ %1"_q.arg(value) + MetaLine(session));
+		user->setText(QString());
+		refresh();
+	};
+	user->submits() | rpl::on_next(add, user->lifetime());
+	box->addButton(rpl::single(Word("Add", "Добавить")), add);
+	box->addButton(tr::lng_close(), [=] { box->closeBox(); });
+	box->setFocusCallback([=] { user->setFocusFast(); });
+}
+
+[[nodiscard]] QString NameOf(not_null<Main::Session*> session, uint64 id) {
+	const auto user = id ? session->data().userLoaded(UserId(id)) : nullptr;
+	return user ? user->name() : id ? QString::number(id) : QString();
+}
+
+void JournalBox(
+		not_null<Ui::GenericBox*> box,
+		not_null<Window::SessionController*> controller) {
+	using Ui::Sand::Word;
+	constexpr auto kShown = 100;
+	const auto session = &controller->session();
+	box->setTitle(rpl::single(Word("Journal", "Журнал")));
+	auto shown = 0;
+	for (const auto &record : Journal()) {
+		const auto parts = record.text.trimmed().section('\n', 0, 0).split(
+			' ',
+			Qt::SkipEmptyParts);
+		if (parts.isEmpty() || shown == kShown) {
+			continue;
+		}
+		const auto who = NameOf(session, (parts.size() > 1)
+			? parts[1].toULongLong()
+			: 0);
+		const auto what = (parts[0] == u"+"_q)
+			? (Word("Badge: ", "Выдан значок: ") + who)
+			: (parts[0] == u"-"_q)
+			? (Word("Badge taken: ", "Забрали значок: ") + who)
+			: (parts[0] == u"t+"_q)
+			? (Word("New tester: ", "Новый тестер: ") + who)
+			: (parts[0] == u"t-"_q)
+			? (Word("Not a tester: ", "Больше не тестер: ") + who)
+			: parts[0].startsWith('!')
+			? (Word("For everyone: ", "Всем: ")
+				+ record.text.trimmed().mid(1).trimmed().left(60))
+			: QString();
+		if (what.isEmpty()) {
+			continue;
+		}
+		const auto by = NameOf(session, Meta(record.text, '^').toULongLong());
+		box->addRow(
+			object_ptr<Ui::FlatLabel>(
+				box,
+				what
+					+ '\n'
+					+ QDateTime::fromSecsSinceEpoch(record.date).toString(
+						u"dd.MM.yyyy HH:mm"_q)
+					+ (by.isEmpty() ? QString() : (u", "_q + by)),
+				st::boxLabel),
+			st::boxRowPadding + style::margins(0, 0, 0, Px(12)));
+		++shown;
+	}
+	if (!shown) {
+		box->addRow(object_ptr<Ui::FlatLabel>(
+			box,
+			Word("Nothing yet", "Пока пусто"),
+			st::boxLabel));
+	}
+	box->addButton(tr::lng_close(), [=] { box->closeBox(); });
+}
+
+void DownloadsBox(not_null<Ui::GenericBox*> box) {
+	using Ui::Sand::Word;
+	box->setTitle(rpl::single(Word("Downloads", "Скачивания")));
+	const auto label = box->addRow(object_ptr<Ui::FlatLabel>(
+		box,
+		Word("Loading...", "Загружаю…"),
+		st::boxLabel));
+	const auto weak = QPointer<Ui::FlatLabel>(label);
+	SandUpdate::Downloads([=](std::vector<SandUpdate::Release> list) {
+		if (!weak) {
+			return;
+		}
+		auto text = QString();
+		auto total = 0;
+		for (const auto &release : list) {
+			text += release.version + u": "_q
+				+ QString::number(release.count) + '\n';
+			total += release.count;
+		}
+		weak->setText(list.empty()
+			? Word("GitHub does not answer", "GitHub не отвечает")
+			: (text + Word("Total: ", "Всего: ") + QString::number(total)));
+	});
+	box->addButton(tr::lng_close(), [=] { box->closeBox(); });
+}
+
+// Rows as on a phone: an icon, a name, a few words and a number.
+class PanelRow final : public Ui::AbstractButton {
+public:
+	PanelRow(
+		QWidget *parent,
+		const style::icon &icon,
+		const QString &title,
+		const QString &about,
+		const QString &count,
+		Fn<void()> callback)
+	: AbstractButton(parent)
+	, _icon(icon)
+	, _title(title)
+	, _about(about)
+	, _count(count) {
+		setAccessibleName(title);
+		setClickedCallback(std::move(callback));
+		resize(width(), Px(50));
+	}
+
+protected:
+	int resizeGetHeight(int newWidth) override {
+		return Px(50);
+	}
+	void onStateChanged(State was, StateChangeSource source) override {
+		update();
+	}
+	void paintEvent(QPaintEvent *e) override {
+		auto p = QPainter(this);
+		p.setRenderHint(QPainter::Antialiasing);
+		if (isOver() || isDown()) {
+			Ui::Sand::PaintPanel(p, rect(), Ui::Sand::Panel(), Px(16));
+		}
+		_icon.paintInCenter(
+			p,
+			QRect(Px(6), 0, Px(34), height()),
+			Ui::Sand::Fg());
+		p.setPen(Ui::Sand::Fg());
+		p.setFont(PanelFont(14, false));
+		p.drawText(
+			QRect(Px(48), Px(6), width() - Px(110), Px(21)),
+			Qt::AlignLeft | Qt::AlignVCenter,
+			_title);
+		p.setPen(Ui::Sand::Sub());
+		p.setFont(PanelFont(12, false));
+		p.drawText(
+			QRect(Px(48), Px(26), width() - Px(110), Px(18)),
+			Qt::AlignLeft | Qt::AlignVCenter,
+			_about);
+		p.drawText(
+			rect().marginsRemoved({ 0, 0, Px(28), 0 }),
+			Qt::AlignRight | Qt::AlignVCenter,
+			_count);
+		auto pen = QPen(Ui::Sand::Sub());
+		pen.setWidthF(Px(16) / 10.);
+		pen.setCapStyle(Qt::RoundCap);
+		pen.setJoinStyle(Qt::RoundJoin);
+		p.setPen(pen);
+		const auto x = width() - Px(16), y = height() / 2, size = Px(4);
+		const auto points = std::array{
+			QPointF(x, y - size),
+			QPointF(x + size, y),
+			QPointF(x, y + size),
+		};
+		p.drawPolyline(points.data(), int(points.size()));
+	}
+
+private:
+	const style::icon &_icon;
+	const QString _title;
+	const QString _about;
+	const QString _count;
+
+};
+
+void Panel(
+		not_null<Ui::GenericBox*> box,
+		not_null<Window::SessionController*> controller) {
+	using Ui::Sand::Word;
+	const auto session = &controller->session();
+	const auto loader = LoaderFor(session);
+	const auto channel = loader ? loader->channel : nullptr;
+	if (channel && channel->canPostMessages()) {
+		// The badges that were waiting for the channel.
+		SendPending(controller);
+	}
+	box->setTitle(rpl::single(Word("Admin panel", "Админ-панель")));
+	if (loader && !channel) {
+		box->addRow(object_ptr<Ui::FlatLabel>(
+			box,
+			Word(
+				"Only you see the badges now. One press makes a public "
+				"channel for them, and everyone with Sandgram sees them.",
+				"Сейчас значки видишь только ты. Одно нажатие создаст "
+				"публичный канал, и их увидят все, у кого Sandgram."),
+			st::boxLabel));
+		box->addLeftButton(
+			rpl::single(Word("Show to everyone", "Включить для всех")),
+			[=] {
+				MakeChannel(controller, crl::guard(box, [=] {
+					box->closeBox();
+				}));
+			});
+	}
+	const auto add = [&](
+			const style::icon &icon,
+			const QString &title,
+			const QString &about,
+			int count,
+			Fn<void()> callback) {
+		box->addRow(
+			object_ptr<PanelRow>(
+				box,
+				icon,
+				title,
+				about,
+				count ? QString::number(count) : QString(),
+				std::move(callback)),
+			style::margins(Px(12), 0, Px(12), 0));
+	};
+	const auto needChannel = [=](Fn<void()> callback) {
+		return [=] {
+			const auto loader = LoaderFor(session);
+			if (loader && loader->channel) {
+				callback();
+			} else {
+				controller->showToast(Word(
+					"Press \"Show to everyone\" first",
+					"Сначала нажми «Включить для всех»"));
+			}
+		};
+	};
+	add(
+		st::menuIconAdd,
+		Word("Give a badge", "Выдать значок"),
+		Word("Forever or for a time", "Навсегда или на срок"),
+		0,
+		[=] { controller->show(Box(GiveBox, controller, uint64(0))); });
+	add(
+		st::menuIconFave,
+		Word("All badges", "Все значки"),
+		Word("Search, change, take", "Поиск, изменить, забрать"),
+		int(Current().size()),
+		[=] { controller->show(Box(AllBox, controller)); });
+	add(
+		st::menuIconChannel,
+		Word("Message for everyone", "Сообщение всем"),
+		Word("Everyone with Sandgram", "Всем, у кого Sandgram"),
+		0,
+		needChannel([=] { controller->show(Box(AnnounceBox, controller)); }));
+	add(
+		st::menuIconReport,
+		Word("Bug reports", "Жалобы на баги"),
+		Word("Messages with #sandgrambug", "Сообщения с #sandgrambug"),
+		0,
+		[=] {
+			box->closeBox();
+			controller->searchMessages(u"#sandgrambug"_q, Dialogs::Key());
+		});
+	add(
+		st::menuIconDownload,
+		Word("Downloads", "Скачивания"),
+		Word("Of every version", "По каждой версии"),
+		0,
+		[=] { controller->show(Box(DownloadsBox)); });
+	add(
+		st::menuIconAdmin,
+		Word("Helpers", "Помощники"),
+		Word("Admins of the channel", "Админы канала со значками"),
+		0,
+		needChannel([=] {
+			if (const auto loader = LoaderFor(session)) {
+				ParticipantsBoxController::Start(
+					controller,
+					not_null<PeerData*>(loader->channel),
+					ParticipantsRole::Admins);
+			}
+		}));
+	add(
+		st::menuIconExperimental,
+		Word("Testers", "Тестеры"),
+		Word("Get a version earlier", "Получают версию раньше"),
+		int(Testers().size()),
+		needChannel([=] { controller->show(Box(TestersBox, controller)); }));
+	add(
+		st::menuIconSchedule,
+		Word("Journal", "Журнал"),
+		Word("Who, whom and when", "Кто, кому и когда"),
+		0,
+		[=] { controller->show(Box(JournalBox, controller)); });
+	box->addButton(tr::lng_close(), [=] { box->closeBox(); });
 }
 
 } // namespace
@@ -1195,7 +1841,7 @@ DocumentId Mark(not_null<const PeerData*> peer) {
 	}
 	const auto &list = Current();
 	const auto i = list.find(peerToUser(peer->id).bare);
-	return (i != end(list)) ? i->second.mark : 0;
+	return (i != end(list) && !Ended(i->second)) ? i->second.mark : 0;
 }
 
 QString Title(not_null<const PeerData*> peer) {
@@ -1207,7 +1853,9 @@ QString Title(not_null<const PeerData*> peer) {
 	const auto i = peer->isUser()
 		? list.find(peerToUser(peer->id).bare)
 		: end(list);
-	return (i != end(list)) ? i->second.title : QString();
+	return (i != end(list) && !Ended(i->second))
+		? i->second.title
+		: QString();
 }
 
 bool Admin(not_null<Main::Session*> session) {
@@ -1223,6 +1871,19 @@ bool Admin(not_null<Main::Session*> session) {
 
 void ShowPanel(not_null<Window::SessionController*> controller) {
 	controller->show(Box(Panel, controller));
+}
+
+void Report(not_null<Window::SessionController*> controller) {
+	const auto text = u"#sandgrambug Sandgram "_q
+		+ QString::fromLatin1(SandUpdate::kVersion)
+		+ u", "_q
+		+ QSysInfo::prettyProductName()
+		+ '\n';
+	QGuiApplication::clipboard()->setText(text);
+	controller->showPeerByLink(Window::PeerByLinkInfo{
+		.usernameOrId = QString::fromLatin1(kOwner),
+		.text = text,
+	});
 }
 
 } // namespace SandBadges

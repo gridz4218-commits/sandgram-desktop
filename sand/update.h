@@ -8,7 +8,7 @@ License: GPL-3.0-or-later with OpenSSL exception, same as Telegram Desktop.
 
 namespace SandUpdate {
 
-inline constexpr auto kVersion = "0.09";
+inline constexpr auto kVersion = "0.10";
 
 enum class State {
 	Idle,
@@ -36,6 +36,16 @@ void Start();
 
 // Checks, then loads and installs, then restarts.
 void Next();
+
+// Testers also get the versions that are marked as a pre-release.
+void SetTester(bool tester);
+
+struct Release {
+	QString version;
+	int count = 0;
+};
+// How many times every version was downloaded, empty when it failed.
+void Downloads(Fn<void(std::vector<Release>)> done);
 
 // Text for the left side and text for the button, it may be empty.
 [[nodiscard]] QString Text(const Status &status);

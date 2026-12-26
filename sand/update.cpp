@@ -30,6 +30,8 @@ using Ui::Sand::Word;
 
 constexpr auto kLatest = "https://api.github.com/repos/"
 	"gridz4218-commits/sandgram-desktop/releases/latest";
+constexpr auto kReleases = "https://api.github.com/repos/"
+	"gridz4218-commits/sandgram-desktop/releases?per_page=50";
 constexpr auto kFiles = "https://github.com/"
 	"gridz4218-commits/sandgram-desktop/releases/download/";
 constexpr auto kFirstCheck = 20 * 1000;
@@ -49,6 +51,11 @@ struct Found {
 
 [[nodiscard]] Found &Archive() {
 	static auto Result = Found();
+	return Result;
+}
+
+bool &TesterState() {
+	static auto Result = false;
 	return Result;
 }
 
@@ -86,7 +93,9 @@ void Check(bool quiet) {
 	if (!quiet) {
 		Set(State::Checking);
 	}
-	auto request = Request(QString::fromLatin1(kLatest));
+	const auto tester = TesterState();
+	auto request = Request(QString::fromLatin1(
+		tester ? kReleases : kLatest));
 	request.setTransferTimeout(20000);
 	const auto reply = Network()->get(request);
 	QObject::connect(reply, &QNetworkReply::finished, reply, [=] {
@@ -100,8 +109,17 @@ void Check(bool quiet) {
 			fail();
 			return;
 		}
-		const auto root = QJsonDocument::fromJson(
-			reply->read(1024 * 1024)).object();
+		const auto parsed = QJsonDocument::fromJson(
+			reply->read(4 * 1024 * 1024));
+		auto root = parsed.object();
+		if (parsed.isArray()) {
+			for (const auto &value : parsed.array()) {
+				if (!value.toObject().value(u"draft"_q).toBool()) {
+					root = value.toObject();
+					break;
+				}
+			}
+		}
 		auto version = root.value(u"tag_name"_q).toString();
 		if (version.startsWith('v')) {
 			version = version.mid(1);
@@ -256,6 +274,48 @@ void Load() {
 }
 
 } // namespace
+
+void SetTester(bool tester) {
+	if (TesterState() == tester) {
+		return;
+	}
+	TesterState() = tester;
+	const auto state = Variable().current().state;
+	if (tester && (state == State::Idle || state == State::Latest)) {
+		Check(true);
+	}
+}
+
+void Downloads(Fn<void(std::vector<Release>)> done) {
+	auto request = Request(QString::fromLatin1(kReleases));
+	request.setTransferTimeout(20000);
+	const auto reply = Network()->get(request);
+	QObject::connect(reply, &QNetworkReply::finished, reply, [=] {
+		reply->deleteLater();
+		auto result = std::vector<Release>();
+		if (reply->error() == QNetworkReply::NoError) {
+			const auto list = QJsonDocument::fromJson(
+				reply->read(4 * 1024 * 1024)).array();
+			for (const auto &value : list) {
+				const auto release = value.toObject();
+				auto entry = Release{
+					.version = release.value(u"tag_name"_q).toString(),
+				};
+				for (const auto &item : release.value(
+						u"assets"_q).toArray()) {
+					const auto asset = item.toObject();
+					if (asset.value(u"name"_q).toString().endsWith(
+							u".zip"_q)) {
+						entry.count += asset.value(
+							u"download_count"_q).toInt();
+					}
+				}
+				result.push_back(std::move(entry));
+			}
+		}
+		done(std::move(result));
+	});
+}
 
 void Start() {
 	static auto Started = false;
