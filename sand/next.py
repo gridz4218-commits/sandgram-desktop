@@ -35,6 +35,7 @@ def apply(root, S, edit):
     cards(root, S, edit, include, lib)
     profile(S, edit, change, include)
     settings(S, edit)
+    start(S, edit, include)
     edit(os.path.join(root, 'Resources', 'langs', 'lang.strings'),
         ('"Quit Telegram"', '"Quit Sandgram"'), ('"Open Telegram"', '"Open Sandgram"'))
     own_style(root, S, edit)
@@ -140,18 +141,24 @@ bool Element::sandHidesInfo() const {
 						: (day.addDays(1) == today)
 						? SandWords::Yesterday()
 						: langDayOfMonthFull(day);
+					const auto text = name + ' ' + QLocale().toString(
+						view->dateTime().time(),
+						QLocale::ShortFormat);
+					const auto area = QRect(
+						0,
+						dateY + st::msgServiceMargin.top(),
+						width,
+						dateHeight);
+					auto pill = QRect(
+						0,
+						0,
+						st::sandTimeFont->width(text) + st::sandTimeFont->height,
+						st::sandTimeFont->height * 3 / 2);
+					pill.moveCenter(area.center());
+					Ui::Sand::PaintPill(p, pill);
 					p.setFont(st::sandTimeFont);
 					p.setPen(Ui::Sand::Sub());
-					p.drawText(
-						QRect(
-							0,
-							dateY + st::msgServiceMargin.top(),
-							width,
-							dateHeight),
-						Qt::AlignCenter,
-						name + ' ' + QLocale().toString(
-							view->dateTime().time(),
-							QLocale::ShortFormat));
+					p.drawText(area, Qt::AlignCenter, text);
 				} else if (const auto date = view->Get<HistoryView::DateBadge>()) {
 					date->paint(p, context.st, dateY, width, _isChatWide);
 '''),
@@ -911,6 +918,34 @@ def settings(S, edit):
         ('	builder.addDivider();\n	builder.addSkip();\n\n	builder.add([](const WidgetContext &ctx) {\n		const auto window = &ctx.controller->window();\n', '	builder.add([](const WidgetContext &ctx) {\n		const auto window = &ctx.controller->window();\n'),
         ('		BuildInterfaceScale(builder);\n		BuildPremiumSection(builder);\n', '		BuildPremiumSection(builder);\n'),
         ('	BuildInterfaceScale(builder);\n	BuildPremiumSection(builder);\n', '	BuildPremiumSection(builder);\n'))
+
+
+def start(S, edit, include):
+    """The first screen is black, the theme is only what was chosen."""
+    path = S('intro/intro_widget.cpp')
+    include(path, 'intro/intro_widget.h')
+    edit(path, ('	p.fillRect(e->rect(), st::windowBg);\n', '	p.fillRect(e->rect(), Ui::Sand::Bg());\n'))
+    edit(S('intro/intro_step.cpp'),
+        ('	auto transparent = st::windowBg->c;\n', '	auto transparent = Ui::Sand::Bg();\n'),
+        ('	gradient.setColorAt(1., st::windowBg->c);\n', '	gradient.setColorAt(1., Ui::Sand::Bg());\n'))
+    path = S('intro/intro_code_input.cpp')
+    include(path, 'intro/intro_code_input.h')
+    edit(path, ('	p.fillRect(rect(), st::windowBg);\n', '	p.fillRect(rect(), Ui::Sand::Bg());\n'))
+    edit(S('intro/intro.style'),
+        ('introCountry: InputField(defaultInputField) {\n', 'introCountry: InputField(defaultInputField) {\n	textBg: transparent;\n'))
+    edit(S('settings/settings_intro.cpp'), ('_st.bg', 'st::boxBg'))
+
+    # Telegram follows the dark mode of Windows and refuses other themes.
+    edit(S('core/core_settings.cpp'),
+        (', _videoQuality({ .height = kInitialVideoQuality }) {\n}\n', ', _videoQuality({ .height = kInitialVideoQuality }) {\n	_systemDarkModeEnabled = false;\n}\n'))
+    edit(S('settings/sections/settings_chat.cpp'),
+        ('			Window::Theme::ToggleNightModeWithConfirmation(\n				window,\n				[=, path = scheme.path] { ToggleNightMode(path); keep();});\n',
+         '			Core::App().settings().setSystemDarkModeEnabled(false);\n			Core::App().saveSettingsDelayed();\n			ToggleNightMode(scheme.path);\n			keep();\n'))
+
+    # The connection circle is inside of the rounded panel.
+    edit(S('window/window_connecting_widget.cpp'),
+        ('		_widget->moveToLeft(0, anim::interpolate(\n', '		const auto shift = style::ConvertScale(12);\n		_widget->moveToLeft(shift, anim::interpolate(\n'),
+        ('			height - _widget->height() - skip,\n', '			height - _widget->height() - skip - shift,\n'))
 
 
 SECTION = r"""
