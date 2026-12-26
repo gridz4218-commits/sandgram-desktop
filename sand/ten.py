@@ -229,11 +229,7 @@ HistoryItem *Instance::itemByIndex("""))
         ('#include "history/history_inner_widget.h"\n', '#include "history/history_inner_widget.h"\n\n#include "ui/effects/sand.h"\n#include "ui/effects/sand_picture.h"\n'),
         ('	enumerateUserpics([&](not_null<Element*> view, int userpicTop) {\n		// stop the enumeration if the userpic is below', '	enumerateUserpics([&](not_null<Element*> view, int userpicTop) {\n		if (SandPicture::HideNames()) {\n			return false;\n		}\n		// stop the enumeration if the userpic is below'),
         ('int HistoryInner::itemTop(const HistoryItem *item) const {\n', """void HistoryInner::sandPicture() {
-	struct Part {
-		int top = 0;
-		int height = 0;
-	};
-	auto parts = std::vector<Part>();
+	auto parts = std::vector<SandPicture::Part>();
 	for (const auto &item : _selected) {
 		const auto view = viewByItem(item);
 		const auto top = view ? itemTop(view) : -1;
@@ -241,50 +237,8 @@ HistoryItem *Instance::itemByIndex("""))
 			parts.push_back({ top, view->height() });
 		}
 	}
-	ranges::sort(parts, ranges::less(), &Part::top);
-	const auto limit = style::ConvertScale(7000);
-	auto full = 0;
-	for (auto i = begin(parts); i != end(parts); ++i) {
-		if (full + i->height > limit) {
-			parts.erase(i, end(parts));
-			break;
-		}
-		full += i->height;
-	}
-	if (parts.empty() || full <= 0) {
-		_controller->showToast(Ui::Sand::Word(
-			"Too much for one picture",
-			"Слишком много для одной картинки"));
-		return;
-	}
 	_widget->clearSelected();
-	const auto shoot = [&](bool hide) {
-		SandPicture::SetHideNames(hide);
-		const auto guard = gsl::finally([] {
-			SandPicture::SetHideNames(false);
-		});
-		const auto ratio = style::DevicePixelRatio();
-		auto result = QImage(
-			QSize(width(), full) * ratio,
-			QImage::Format_ARGB32_Premultiplied);
-		result.setDevicePixelRatio(ratio);
-		result.fill(Qt::transparent);
-		auto p = QPainter(&result);
-		auto y = 0;
-		for (const auto &part : parts) {
-			render(
-				&p,
-				QPoint(0, y),
-				QRegion(0, part.top, width(), part.height),
-				QWidget::RenderFlags());
-			y += part.height;
-		}
-		p.end();
-		return result;
-	};
-	auto open = shoot(false);
-	auto hidden = shoot(true);
-	SandPicture::Show(_controller, std::move(open), std::move(hidden));
+	SandPicture::Make(_controller, this, std::move(parts));
 }
 
 int HistoryInner::itemTop(const HistoryItem *item) const {
@@ -383,4 +337,97 @@ void Message::draw(QPainter &p, PaintContext context) const {
 		}, light->lifetime());
 	}
 	const auto sparks = builder.addButton({
+"""))
+    chats(S, edit)
+
+
+def chats(S, edit):
+    # Chats are opened by the new view, the old one is only a spare.
+    path = S('history/view/history_view_chat_section.cpp')
+    edit(path,
+        ('	setupSendingLanding();\n	if (session().supportMode()', """	_topBar->setSandUnder([=](QPainter &p, QRect clip) {
+		if (!_inner || _inner->isHidden() || _scroll->isHidden()) {
+			return;
+		}
+		const auto shift = _inner->mapTo(this, QPoint());
+		const auto part = clip.translated(-shift).intersected(
+			QRect(0, 0, _inner->width(), _scroll->y() - shift.y()));
+		if (!part.isEmpty()) {
+			_inner->render(
+				&p,
+				part.topLeft() + shift,
+				QRegion(part),
+				QWidget::RenderFlags());
+		}
+	});
+	_scroll->scrolls() | rpl::on_next([=] {
+		_topBar->update();
+	}, lifetime());
+	setupSendingLanding();
+	if (session().supportMode()"""),
+        ('		? _bottom->contentHeight()\n', '		? (_bottom->contentHeight() + Ui::Sand::Gap())\n'),
+        ('	Ui::Sand::Fade(_scroll.get());\n', '	Ui::Sand::Fade(_scroll.get(), true);\n'),
+        ('		_bottom->setGeometry(0, bottom - bottomHeight, width(), bottomHeight);\n', '		bottom -= gap;\n		_bottom->setGeometry(0, bottom - bottomHeight, width(), bottomHeight);\n'))
+    edit(S('history/view/controls/history_view_bottom_controls.cpp'),
+        ('#include "history/view/controls/history_view_bottom_controls.h"\n', '#include "history/view/controls/history_view_bottom_controls.h"\n\n#include "ui/effects/sand.h"\n'),
+        ('BottomControls::BottomControls(\n', """namespace {
+
+// A capsule in the middle instead of a bar on the whole width.
+[[nodiscard]] QRect SandCapsule(int width) {
+	const auto wide = std::min(
+		width - 2 * Ui::Sand::Gap(),
+		style::ConvertScale(330));
+	return QRect(
+		(width - wide) / 2,
+		0,
+		wide,
+		st::historyComposeButton.height);
+}
+
+void SandPlace(QWidget *button, int width) {
+	const auto rect = SandCapsule(width);
+	button->setGeometry(rect);
+	Ui::Sand::RoundWidget(button, rect.height() / 2);
+}
+
+} // namespace
+
+BottomControls::BottomControls(
+"""),
+        ('			button->moveToRight(0, 0, width);\n', '			button->moveToRight(0, 0, SandCapsule(width).width());\n'),
+        ('			button->moveToLeft(0, 0, width);\n', '			button->moveToLeft(0, 0, SandCapsule(width).width());\n'),
+        ('	const auto fullRect = QRect(0, 0, w, st::historyComposeButton.height);\n', ''),
+        *[('		_' + name + '->setGeometry(fullRect);\n', '		SandPlace(_' + name + '.get(), w);\n') for name in (
+            'botStart', 'unblock', 'joinChannel', 'joinGroup', 'muteUnmute', 'reportMessages')])
+    edit(S('history/view/history_view_list_widget.h'),
+        ('	void cancelSelection();\n', '	void cancelSelection();\n	void sandPicture();\n'))
+    edit(S('history/view/history_view_list_widget.cpp'),
+        ('#include "ui/effects/sand.h"\n', '#include "ui/effects/sand.h"\n#include "ui/effects/sand_picture.h"\n'),
+        ('	if (_context == Context::ShortcutMessages) {\n		return;\n	}\n	const auto session = &this->session();\n	enumerateUserpics(', '	if (_context == Context::ShortcutMessages\n		|| SandPicture::HideNames()) {\n		return;\n	}\n	const auto session = &this->session();\n	enumerateUserpics('),
+        ('void ListWidget::cancelSelection() {\n', """void ListWidget::sandPicture() {
+	const auto window = controller();
+	auto parts = std::vector<SandPicture::Part>();
+	for (const auto &id : collectSelectedIds()) {
+		if (const auto view = viewForItem(id)) {
+			parts.push_back({ itemTop(view), view->height() });
+		}
+	}
+	cancelSelection();
+	SandPicture::Make(window, this, std::move(parts));
+}
+
+void ListWidget::cancelSelection() {
+"""))
+    edit(S('history/view/history_view_context_menu.cpp'),
+        ('#include "history/view/history_view_context_menu.h"\n', '#include "history/view/history_view_context_menu.h"\n\n#include "ui/effects/sand.h"\n'),
+        ('	menu->addAction(tr::lng_context_clear_selection(tr::now), [=] {\n		list->cancelSelection();\n', """	if (!list->hasCopyRestrictionForSelected()) {
+		menu->addAction(Ui::Sand::Word(
+			"Make a picture",
+			"Сделать картинку"
+		), [=] {
+			list->sandPicture();
+		}, &st::menuIconPhoto);
+	}
+	menu->addAction(tr::lng_context_clear_selection(tr::now), [=] {
+		list->cancelSelection();
 """))

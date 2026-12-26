@@ -202,15 +202,58 @@ void SetHideNames(bool hide) {
 	HideState() = hide;
 }
 
-void Show(
+void Make(
 		not_null<Window::SessionController*> controller,
-		QImage open,
-		QImage hidden) {
+		not_null<QWidget*> list,
+		std::vector<Part> parts) {
+	ranges::sort(parts, ranges::less(), &Part::top);
+	const auto limit = style::ConvertScale(7000);
+	auto full = 0;
+	for (auto i = begin(parts); i != end(parts); ++i) {
+		if (full + i->height > limit) {
+			parts.erase(i, end(parts));
+			break;
+		}
+		full += i->height;
+	}
+	if (parts.empty() || full <= 0) {
+		controller->showToast(Word(
+			"Too much for one picture",
+			"Слишком много для одной картинки"));
+		return;
+	}
+	const auto width = list->width();
+	const auto shoot = [&](bool hide) {
+		SetHideNames(hide);
+		const auto guard = gsl::finally([] {
+			SetHideNames(false);
+		});
+		const auto ratio = style::DevicePixelRatio();
+		auto result = QImage(
+			QSize(width, full) * ratio,
+			QImage::Format_ARGB32_Premultiplied);
+		result.setDevicePixelRatio(ratio);
+		result.fill(Qt::transparent);
+		auto p = QPainter(&result);
+		auto y = 0;
+		for (const auto &part : parts) {
+			list->render(
+				&p,
+				QPoint(0, y),
+				QRegion(0, part.top, width, part.height),
+				QWidget::RenderFlags());
+			y += part.height;
+		}
+		p.end();
+		return Compose(result);
+	};
+	auto open = shoot(false);
+	auto hidden = shoot(true);
 	controller->show(Box(
 		PictureBox,
 		controller,
-		Compose(open),
-		Compose(hidden)));
+		std::move(open),
+		std::move(hidden)));
 }
 
 } // namespace SandPicture

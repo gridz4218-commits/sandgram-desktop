@@ -14,10 +14,16 @@ namespace SandPicture {
 [[nodiscard]] bool HideNames();
 void SetHideNames(bool hide);
 
-// Both pictures have a transparent background, a chat of sand is added here.
-void Show(
+// One message in the list.
+struct Part {
+	int top = 0;
+	int height = 0;
+};
+
+// Paints these messages twice, with the names and without them.
+void Make(
 	not_null<Window::SessionController*> controller,
-	QImage open,
-	QImage hidden);
+	not_null<QWidget*> list,
+	std::vector<Part> parts);
 
 } // namespace SandPicture
