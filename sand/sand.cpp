@@ -5,6 +5,7 @@ License: GPL-3.0-or-later with OpenSSL exception, same as Telegram Desktop.
 #include "ui/effects/sand.h"
 
 #ifndef SAND_TEST
+#include "core/application.h"
 #include "lang/lang_keys.h"
 #include "ui/abstract_button.h"
 #include "ui/power_saving.h"
@@ -16,6 +17,7 @@ License: GPL-3.0-or-later with OpenSSL exception, same as Telegram Desktop.
 
 #include <QtCore/QCoreApplication>
 #include <QtCore/QEvent>
+#include <QtCore/QLocale>
 #include <QtCore/QElapsedTimer>
 #include <QtCore/QPointer>
 #include <QtCore/QRandomGenerator>
@@ -1590,7 +1592,10 @@ void Fade(QWidget *scroll) {
 
 QString Word(const char *english, const char *russian) {
 #ifndef SAND_TEST
-	const auto native = Lang::Id().startsWith(QLatin1String("ru"));
+	// Some lists are filled before the application exists.
+	const auto native = Core::IsAppLaunched()
+		? Lang::Id().startsWith(QLatin1String("ru"))
+		: (QLocale::system().language() == QLocale::Russian);
 #else
 	const auto native = true;
 #endif
