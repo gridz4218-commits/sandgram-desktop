@@ -2085,6 +2085,18 @@ void PaintHeadShade(QPainter &p, QRect rect) {
 	p.fillRect(rect, gradient);
 }
 
+void PaintUnder(QPainter &p, QWidget *list, QRect part, QPoint to) {
+	// Straight to the painter of another widget it is shifted.
+	const auto ratio = style::DevicePixelRatio();
+	auto image = QImage(
+		part.size() * ratio,
+		QImage::Format_ARGB32_Premultiplied);
+	image.setDevicePixelRatio(ratio);
+	image.fill(Qt::transparent);
+	list->render(&image, QPoint(), QRegion(part), QWidget::RenderFlags());
+	p.drawImage(to, image);
+}
+
 QColor MainColor(const QImage &picture) {
 	if (picture.isNull()) {
 		return QColor();

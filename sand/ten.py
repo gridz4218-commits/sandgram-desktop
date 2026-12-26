@@ -101,11 +101,11 @@ def apply(root, S, edit):
 		const auto part = clip.translated(-left, -shift).intersected(
 			QRect(0, 0, _list->width(), _scroll->scrollTop()));
 		if (!part.isEmpty()) {
-			_list->render(
-				&p,
-				part.topLeft() + QPoint(left, shift),
-				QRegion(part),
-				QWidget::RenderFlags());
+			Ui::Sand::PaintUnder(
+				p,
+				_list.data(),
+				part,
+				part.topLeft() + QPoint(left, shift));
 		}
 	});
 	_scroll->scrolls() | rpl::on_next([=] {
@@ -353,11 +353,7 @@ def chats(S, edit):
 		const auto part = clip.translated(-shift).intersected(
 			QRect(0, 0, _inner->width(), _scroll->y() - shift.y()));
 		if (!part.isEmpty()) {
-			_inner->render(
-				&p,
-				part.topLeft() + shift,
-				QRegion(part),
-				QWidget::RenderFlags());
+			Ui::Sand::PaintUnder(p, _inner, part, part.topLeft() + shift);
 		}
 	});
 	_scroll->scrolls() | rpl::on_next([=] {

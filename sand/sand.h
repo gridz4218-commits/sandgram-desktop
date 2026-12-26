@@ -135,6 +135,9 @@ void Fade(QWidget *scroll, bool under = false);
 // Dark and transparent, the messages are seen under the header of a chat.
 void PaintHeadShade(QPainter &p, QRect rect);
 
+// A part of the list is painted there, where another widget lies above it.
+void PaintUnder(QPainter &p, QWidget *list, QRect part, QPoint to);
+
 [[nodiscard]] QColor Blend(const QColor &a, const QColor &b, double part);
 
 // One of the figures of sand, turned to the angle.
