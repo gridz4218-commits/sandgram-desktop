@@ -83,10 +83,11 @@ def sizes(S, edit):
 sandCompose: IconButton(sandSaved) {
 '''))
     edit(S('info/info.style'),
-        ('sandTopBarHeight: 100px;\nsandTopBarPhoto: 64px;', 'sandTopBarHeight: 84px;\nsandTopBarPhoto: 50px;'),
+        ('sandTopBarHeight: 100px;\nsandTopBarPhoto: 64px;', 'sandTopBarHeight: 124px;\nsandTopBarPhoto: 58px;'),
+        ('sandTopBarTop: 6px;', 'sandTopBarTop: 20px;'),
         ('sandTopBarStep: 49px;', 'sandTopBarStep: 47px;'),
         ('sandTopBarPill: 29px;', 'sandTopBarPill: 25px;'),
-        ('sandTopBarNameStyle: TextStyle(semiboldTextStyle) {\n	font: font(14px semibold);', 'sandTopBarNameStyle: TextStyle(semiboldTextStyle) {\n	font: font(13px semibold);'))
+        ('sandTopBarNameStyle: TextStyle(semiboldTextStyle) {\n	font: font(14px semibold);', 'sandTopBarNameStyle: TextStyle(semiboldTextStyle) {\n	font: font(14px semibold);'))
     edit(S('ui/chat/chat.style'),
         ('msgPadding: margins(16px, 10px, 16px, 10px);\nsandTimeHeight: 26px;', 'msgPadding: margins(13px, 8px, 13px, 8px);\nsandTimeHeight: 24px;'),
         ('msgMargin: margins(20px, 9px, 56px, 3px);', 'msgMargin: margins(20px, 7px, 56px, 2px);'),
@@ -204,13 +205,11 @@ void ListWidget::paintForumThreadBars(
 
     # The header of a new chat appears softly.
     path = S('history/view/history_view_top_bar_widget.h')
-    edit(path, ('	int _sandBadge = 0;\n', '	int _sandBadge = 0;\n	Ui::Animations::Simple _sandShown;\n'))
+    edit(path, ('	int _sandBadge = 0;\n', '	int _sandBadge = 0;\n	Ui::Animations::Simple _sandShown;\n	Ui::Animations::Simple _sandLeft;\n	std::optional<bool> _sandOnline;\n	QRect _sandCapsule;\n'))
     path = S('history/view/history_view_top_bar_widget.cpp')
     edit(path,
-        ('	_sandUserpic = {};\n	_sandBadge = 0;\n', '	_sandUserpic = {};\n	_sandBadge = 0;\n	_sandShown.stop();\n	_sandShown.start([=] { update(); }, 0., 1., 260, anim::easeOutCubic);\n'),
-        ('	const auto photoPeer = namePeer ? namePeer : peer;\n', '	const auto photoPeer = namePeer ? namePeer : peer;\n	const auto shown = _sandShown.value(1.);\n	p.setOpacity(0.15 + 0.85 * shown);\n	const auto opaque = gsl::finally([&] { p.setOpacity(1.); });\n'),
-        ('	const auto size = st::sandTopBarPhoto;\n	const auto center = width() / 2;\n	const auto photo = QRect(\n		center - size / 2,\n		st::sandTopBarTop,\n',
-         '	const auto size = st::sandTopBarPhoto;\n	const auto center = width() / 2;\n	const auto photo = QRect(\n		center - size / 2,\n		st::sandTopBarTop - int((1. - shown) * style::ConvertScale(6)),\n'))
+        ('	_sandUserpic = {};\n	_sandBadge = 0;\n', '	_sandUserpic = {};\n	_sandBadge = 0;\n	_sandOnline = std::nullopt;\n	_sandLeft.stop();\n	_sandShown.stop();\n	_sandShown.start([=] { update(); }, 0., 1., 260, anim::easeOutCubic);\n'),
+        ('	const auto photoPeer = namePeer ? namePeer : peer;\n', '	const auto photoPeer = namePeer ? namePeer : peer;\n	const auto shown = _sandShown.value(1.);\n	p.setOpacity(0.15 + 0.85 * shown);\n	const auto opaque = gsl::finally([&] { p.setOpacity(1.); });\n'))
 
 
 def compose(S, edit):
@@ -1052,11 +1051,11 @@ void BuildInterfaceScale(SectionBuilder &builder);
 
 void BuildSandgram(SectionBuilder &builder) {
 	builder.addSkip();
-	builder.addSubsectionTitle(rpl::single(u"Размер интерфейса"_q));
+	builder.addSubsectionTitle(rpl::single(Ui::Sand::Word("Interface size", "Размер интерфейса")));
 	BuildInterfaceScale(builder);
 	builder.addDivider();
 	builder.addSkip();
-	builder.addSubsectionTitle(rpl::single(u"Фигура на фоне"_q));
+	builder.addSubsectionTitle(rpl::single(Ui::Sand::Word("Background shape", "Фигура на фоне")));
 	const auto form = std::make_shared<rpl::variable<int>>(
 		Ui::Sand::ForcedForm());
 	builder.add([=](const WidgetContext &ctx) {
@@ -1071,7 +1070,7 @@ void BuildSandgram(SectionBuilder &builder) {
 	});
 	const auto automatic = builder.addButton({
 		.id = u"sandgram/sand-form"_q,
-		.title = rpl::single(u"Своя фигура у каждого чата"_q),
+		.title = rpl::single(Ui::Sand::Word("Own shape for every chat", "Своя фигура у каждого чата")),
 		.icon = { &st::menuIconPalette },
 		.toggled = form->value() | rpl::map([](int value) {
 			return (value < 0);
@@ -1090,10 +1089,10 @@ void BuildSandgram(SectionBuilder &builder) {
 	builder.addSkip();
 	builder.addDivider();
 	builder.addSkip();
-	builder.addSubsectionTitle(rpl::single(u"Песок"_q));
+	builder.addSubsectionTitle(rpl::single(Ui::Sand::Word("Sand", "Песок")));
 	const auto motion = builder.addButton({
 		.id = u"sandgram/interactive-sand"_q,
-		.title = rpl::single(u"Реакция на мышь и прокрутку"_q),
+		.title = rpl::single(Ui::Sand::Word("React to mouse and scroll", "Реакция на мышь и прокрутку")),
 		.icon = { &st::menuIconManage },
 		.toggled = rpl::single(Ui::Sand::InteractiveSand()),
 		.keywords = { u"sandgram"_q, u"mouse"_q, u"scroll"_q },
@@ -1105,7 +1104,7 @@ void BuildSandgram(SectionBuilder &builder) {
 	}
 	const auto sparks = builder.addButton({
 		.id = u"sandgram/typing-sparks"_q,
-		.title = rpl::single(u"Искры при наборе текста"_q),
+		.title = rpl::single(Ui::Sand::Word("Sparks while typing", "Искры при наборе текста")),
 		.icon = { &st::menuIconEdit },
 		.toggled = rpl::single(Ui::Sand::TypingSparks()),
 		.keywords = { u"sandgram"_q, u"typing"_q, u"sparks"_q },
@@ -1118,10 +1117,10 @@ void BuildSandgram(SectionBuilder &builder) {
 	builder.addSkip();
 	builder.addDivider();
 	builder.addSkip();
-	builder.addSubsectionTitle(rpl::single(u"Список чатов"_q));
+	builder.addSubsectionTitle(rpl::single(Ui::Sand::Word("Chat list", "Список чатов")));
 	const auto lines = builder.addButton({
 		.id = u"sandgram/chat-list-view"_q,
-		.title = rpl::single(u"Три строки"_q),
+		.title = rpl::single(Ui::Sand::Word("Three lines", "Три строки")),
 		.icon = { &st::menuIconChatBubble },
 		.toggled = rpl::single(Ui::Sand::ThreeLineChatList()),
 		.keywords = { u"sandgram"_q, u"chat list"_q, u"lines"_q },
@@ -1132,7 +1131,7 @@ void BuildSandgram(SectionBuilder &builder) {
 		}, lines->lifetime());
 	}
 	builder.addSkip();
-	builder.addDividerText(rpl::single(u"Sandgram 0.06, автор woyd"_q));
+	builder.addDividerText(rpl::single(Ui::Sand::Word("Sandgram 0.07 by woyd", "Sandgram 0.07, автор woyd")));
 }
 
 """
