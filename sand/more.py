@@ -154,7 +154,8 @@ def badges(S, edit):
         ('		&& (peer->isPremium() || peer->isChannel())\n		&& !peer->hideEmojiStatus();\n', '		&& (sandMark || peer->isPremium() || peer->isChannel())\n		&& (sandMark || !peer->hideEmojiStatus());\n'))
     edit(S('info/profile/info_profile_badge.cpp'),
         ('#include "info/profile/info_profile_badge.h"\n', '#include "info/profile/info_profile_badge.h"\n\n#include "ui/effects/sand_badges.h"\n'),
-        ('	) | rpl::map([=](BadgeType badge, EmojiStatusId emojiStatusId) {\n', '	) | rpl::map([=](BadgeType badge, EmojiStatusId emojiStatusId) {\n		if (const auto mark = SandBadges::Mark(peer)) {\n			return Badge::Content{\n				BadgeType::Premium,\n				EmojiStatusId{ .documentId = mark },\n			};\n		}\n'))
+        ('	) | rpl::map([=](BadgeType badge, EmojiStatusId emojiStatusId) {\n', '	) | rpl::map([=](BadgeType badge, EmojiStatusId emojiStatusId) {\n		if (const auto mark = SandBadges::Mark(peer)) {\n			return Badge::Content{\n				BadgeType::Premium,\n				EmojiStatusId{ .documentId = mark },\n			};\n		}\n'),
+        ('		|| (!_session->premiumBadgesShown()\n', '		|| (!_session->premiumBadgesShown()\n			&& content.emojiStatusId.documentId != SandBadges::kOwnMark\n'))
     edit(S('info/profile/info_profile_top_bar.cpp'),
         ('#include "ui/effects/sand.h"\n', '#include "ui/effects/sand.h"\n#include "ui/effects/sand_badges.h"\n'),
         ('			::Settings::ShowEmojiStatusPremium(controller, peer);\n', '''			if (SandBadges::Mark(peer)) {
