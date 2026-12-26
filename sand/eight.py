@@ -353,7 +353,7 @@ def columns(S, edit):
     path = S('info/info_layer_widget.cpp')
     edit(path,
         ('#include "ui/effects/sand.h"\n', '#include "ui/effects/sand.h"\n#include "ui/effects/sand_nav.h"\n#include "info/info_controller.h"\n'),
-        ('	controller->registerActiveLayerSection(_contentWrap.data());\n', """	const auto section = memento->content()->section();
+        ('	controller->registerActiveLayerSection(_contentWrap.data());\n', """	const auto section = _contentWrap->controller()->section();
 	if (section.type() == Section::Type::Settings) {
 		_sandNav = Ui::CreateChild<SandNav::Column>(
 			this,
