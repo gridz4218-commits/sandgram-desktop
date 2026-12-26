@@ -43,16 +43,19 @@ def themes(root, S, edit, names):
 			qColor("{received}"),
 			qColor("{sent}"),
 			qColor("{inactive}"),
-			rpl::single(u"{title}"_q),
+			rpl::single(Ui::Sand::Word({title})),
 			{path},
 			qColor("{accent}")
 		}},
 '''
+    text = text.replace('#include "window/themes/window_themes_embedded.h"\n', '#include "window/themes/window_themes_embedded.h"\n\n#include "ui/effects/sand.h"\n', 1)
+    a = text.index('	const auto name = [](auto key) {')
+    b = text.index('\n}\n', a)
     text = text[:a] + '	return {\n' + (
-        scheme('Default', '000000', 'ffffff', '262629', '77777c', 'Чёрная', '', 'f1f1f3')
-        + scheme('DayBlue', 'ffffff', '0e0e0c', 'e3e3e6', '9a9a9f', 'Белая', 'day-blue', '0e0e0c')
-        + scheme('Night', '1d1d20', 'f1f1f3', '3a3a3e', '8a8a90', 'Графит', 'night', 'f1f1f3')
-        + scheme('NightGreen', '191510', 'f3e6cf', '3a3126', '93856e', 'Песок', 'night-green', 'f1f1f3')
+        scheme('Default', '000000', 'ffffff', '262629', '77777c', '"Black", "Чёрная"', '', 'f1f1f3')
+        + scheme('DayBlue', 'ffffff', '0e0e0c', 'e3e3e6', '9a9a9f', '"White", "Белая"', 'day-blue', '0e0e0c')
+        + scheme('Night', '1d1d20', 'f1f1f3', '3a3a3e', '8a8a90', '"Graphite", "Графит"', 'night', 'f1f1f3')
+        + scheme('NightGreen', '191510', 'f3e6cf', '3a3126', '93856e', '"Sand", "Песок"', 'night-green', 'f1f1f3')
     ) + '	};' + text[b:]
     # The chosen colour is taken as it is, any one.
     text = re.sub(r'result\.lightnessMax = 160;', 'result.lightnessMax = 240;', text)
@@ -92,7 +95,7 @@ const auto kSandOnAccent = base::flat_set<QLatin1String>{ {
 ''' + keys(on_accent(names)) + '''} };
 
 [[nodiscard]] bool SandColorizer(const colorizer &with) {
-	return bool(with) && (with.was.saturation == 0);
+	return bool(with) && (with.was.saturation < 40);
 }
 
 void SandColorize(
@@ -157,8 +160,8 @@ def badges(S, edit):
         ('			::Settings::ShowEmojiStatusPremium(controller, peer);\n', '''			if (SandBadges::Mark(peer)) {
 				const auto title = SandBadges::Title(peer);
 				controller->showToast(title.isEmpty()
-					? u"Галочка Sandgram"_q
-					: u"Галочка Sandgram: %1"_q.arg(title));
+					? Ui::Sand::Word("Sandgram badge", "Галочка Sandgram")
+					: Ui::Sand::Word("Sandgram badge: %1", "Галочка Sandgram: %1").arg(title));
 				return;
 			}
 			::Settings::ShowEmojiStatusPremium(controller, peer);
@@ -180,18 +183,18 @@ def figures(S, edit):
     edit(path,
         ('#include "ui/effects/sand.h"\n', '#include "ui/effects/sand.h"\n#include "ui/effects/sand_badges.h"\n#include "core/file_utilities.h"\n#include "mainwidget.h"\n#include "ui/widgets/fields/input_field.h"\n'),
         ('void BuildInterfaceScale(SectionBuilder &builder);\n', OWN + 'void BuildInterfaceScale(SectionBuilder &builder);\n'),
-        ('	builder.addSkip();\n	builder.addDivider();\n	builder.addSkip();\n	builder.addSubsectionTitle(rpl::single(u"Песок"_q));\n', PROFILE + '	builder.addSkip();\n	builder.addDivider();\n	builder.addSkip();\n	builder.addSubsectionTitle(rpl::single(u"Песок"_q));\n'),
-        ('	builder.addSkip();\n	builder.addDividerText(rpl::single(u"Sandgram 0.06, автор woyd"_q));\n', ADMIN + '	builder.addSkip();\n	builder.addDividerText(rpl::single(u"Sandgram 0.06, автор woyd"_q));\n'))
+        ('	builder.addSkip();\n	builder.addDivider();\n	builder.addSkip();\n	builder.addSubsectionTitle(rpl::single(Ui::Sand::Word("Sand", "Песок")));\n', PROFILE + '	builder.addSkip();\n	builder.addDivider();\n	builder.addSkip();\n	builder.addSubsectionTitle(rpl::single(Ui::Sand::Word("Sand", "Песок")));\n'),
+        ('	builder.addSkip();\n	builder.addDividerText(rpl::single(Ui::Sand::Word("Sandgram 0.07 by woyd", "Sandgram 0.07, автор woyd")));\n', ADMIN + '	builder.addSkip();\n	builder.addDividerText(rpl::single(Ui::Sand::Word("Sandgram 0.07 by woyd", "Sandgram 0.07, автор woyd")));\n'))
 
 
 OWN = r"""void SandWordBox(
 		not_null<Ui::GenericBox*> box,
 		Fn<void()> done) {
-	box->setTitle(rpl::single(u"Надпись из песка"_q));
+	box->setTitle(rpl::single(Ui::Sand::Word("Text made of sand", "Надпись из песка")));
 	const auto field = box->addRow(object_ptr<Ui::InputField>(
 		box,
 		st::defaultInputField,
-		rpl::single(u"Слово, до 16 букв"_q),
+		rpl::single(Ui::Sand::Word("A word, up to 16 letters", "Слово, до 16 букв")),
 		Ui::Sand::OwnWord()));
 	field->setMaxLength(16);
 	const auto save = [=] {
@@ -212,9 +215,9 @@ OWN = r"""void SandWordBox(
 
 [[nodiscard]] QString ProfileSandName(int mode) {
 	return !mode
-		? u"Ничего"_q
+		? Ui::Sand::Word("Nothing", "Ничего")
 		: (mode < Ui::Sand::kProfileFigure)
-		? u"Летящий песок"_q
+		? Ui::Sand::Word("Flying sand", "Летящий песок")
 		: Ui::Sand::FormName(mode - Ui::Sand::kProfileFigure);
 }
 
@@ -222,7 +225,7 @@ OWN = r"""void SandWordBox(
 
 PROFILE = r"""	builder.addButton({
 		.id = u"sandgram/own-word"_q,
-		.title = rpl::single(u"Своя надпись из песка"_q),
+		.title = rpl::single(Ui::Sand::Word("Own text made of sand", "Своя надпись из песка")),
 		.icon = { &st::menuIconEdit },
 		.onClick = [=, window = builder.controller()] {
 			window->show(Box(SandWordBox, [=] {
@@ -233,7 +236,7 @@ PROFILE = r"""	builder.addButton({
 	});
 	builder.addButton({
 		.id = u"sandgram/own-picture"_q,
-		.title = rpl::single(u"Своя картинка из песка"_q),
+		.title = rpl::single(Ui::Sand::Word("Own picture made of sand", "Своя картинка из песка")),
 		.icon = { &st::menuIconPhoto },
 		.onClick = [=, window = builder.controller()] {
 			FileDialog::GetOpenPath(
@@ -252,12 +255,12 @@ PROFILE = r"""	builder.addButton({
 	builder.addSkip();
 	builder.addDivider();
 	builder.addSkip();
-	builder.addSubsectionTitle(rpl::single(u"Профиль"_q));
+	builder.addSubsectionTitle(rpl::single(Ui::Sand::Word("Profile", "Профиль")));
 	const auto around = std::make_shared<rpl::variable<int>>(
 		Ui::Sand::ProfileSand());
 	builder.addButton({
 		.id = u"sandgram/profile-sand"_q,
-		.title = rpl::single(u"Вокруг фото крутится"_q),
+		.title = rpl::single(Ui::Sand::Word("Around the photo", "Вокруг фото крутится")),
 		.icon = { &st::menuIconPalette },
 		.label = around->value() | rpl::map(ProfileSandName),
 		.onClick = [=] {
@@ -270,7 +273,7 @@ PROFILE = r"""	builder.addButton({
 	});
 	const auto touch = builder.addButton({
 		.id = u"sandgram/profile-touch"_q,
-		.title = rpl::single(u"Фото рассыпается от нажатия"_q),
+		.title = rpl::single(Ui::Sand::Word("Photo crumbles on click", "Фото рассыпается от нажатия")),
 		.icon = { &st::menuIconManage },
 		.toggled = rpl::single(Ui::Sand::ProfileTouch()),
 		.keywords = { u"sandgram"_q, u"profile"_q, u"photo"_q },
@@ -282,7 +285,7 @@ PROFILE = r"""	builder.addButton({
 	}
 	const auto bursts = builder.addButton({
 		.id = u"sandgram/bursts"_q,
-		.title = rpl::single(u"Песок от кнопок"_q),
+		.title = rpl::single(Ui::Sand::Word("Sand from buttons", "Песок от кнопок")),
 		.icon = { &st::menuIconEdit },
 		.toggled = rpl::single(Ui::Sand::Bursts()),
 		.keywords = { u"sandgram"_q, u"buttons"_q },
@@ -300,7 +303,7 @@ ADMIN = r"""	if (SandBadges::Admin(builder.session())) {
 		builder.addSkip();
 		builder.addButton({
 			.id = u"sandgram/admin"_q,
-			.title = rpl::single(u"Админ-панель"_q),
+			.title = rpl::single(Ui::Sand::Word("Admin panel", "Админ-панель")),
 			.icon = { &st::menuIconLock },
 			.onClick = [window = builder.controller()] {
 				SandBadges::ShowPanel(window);
