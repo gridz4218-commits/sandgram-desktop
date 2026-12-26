@@ -1455,11 +1455,30 @@ int CardSide() {
 	return Scaled(12);
 }
 
+// The card itself, below everything: labels and skips have no background.
+class CardFill final : public QObject {
+public:
+	explicit CardFill(QWidget *parent) : QObject(parent) {
+		parent->installEventFilter(this);
+	}
+
+protected:
+	bool eventFilter(QObject *object, QEvent *e) override {
+		if (object == parent() && e->type() == QEvent::Paint) {
+			auto p = QPainter(static_cast<QWidget*>(object));
+			p.fillRect(static_cast<QPaintEvent*>(e)->rect(), st::windowBg->c);
+		}
+		return QObject::eventFilter(object, e);
+	}
+
+};
+
 void Cards(QWidget *inner) {
 	if (!inner || inner->property("sandCards").toBool()) {
 		return;
 	}
 	inner->setProperty("sandCards", true);
+	new CardFill(inner);
 	new CardEdge(inner, true);
 	new CardEdge(inner, false);
 }
