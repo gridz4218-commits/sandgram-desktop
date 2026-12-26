@@ -14,6 +14,10 @@ namespace Data {
 class Thread;
 } // namespace Data
 
+namespace Main {
+class Session;
+} // namespace Main
+
 namespace Window {
 class SessionController;
 } // namespace Window
@@ -50,6 +54,7 @@ void ShowQuiet(
 
 // People who wrote last and still have no answer.
 void ShowWaiting(not_null<Window::SessionController*> controller);
+[[nodiscard]] int WaitingCount(not_null<Main::Session*> session);
 
 // A small round button with a text above the messages field.
 class Pill final : public Ui::AbstractButton {

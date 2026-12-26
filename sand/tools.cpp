@@ -454,17 +454,16 @@ private:
 
 };
 
-void Waiting(
-		not_null<Ui::GenericBox*> box,
-		not_null<Window::SessionController*> controller) {
-	struct Entry {
-		not_null<History*> history;
-		QString text;
-		TimeId date = 0;
-	};
+struct WaitingEntry {
+	not_null<History*> history;
+	QString text;
+	TimeId date = 0;
+};
+
+[[nodiscard]] std::vector<WaitingEntry> WaitingList(
+		not_null<Main::Session*> session) {
 	constexpr auto kLimit = 100;
-	auto list = std::vector<Entry>();
-	const auto session = &controller->session();
+	auto list = std::vector<WaitingEntry>();
 	for (const auto &row : session->data().chatsList()->indexed()->all()) {
 		const auto history = row->history();
 		const auto user = history ? history->peer->asUser() : nullptr;
@@ -485,10 +484,17 @@ void Waiting(
 		});
 	}
 	// The one who waits the longest goes first.
-	ranges::sort(list, ranges::less(), &Entry::date);
+	ranges::sort(list, ranges::less(), &WaitingEntry::date);
 	if (int(list.size()) > kLimit) {
 		list.erase(begin(list), end(list) - kLimit);
 	}
+	return list;
+}
+
+void Waiting(
+		not_null<Ui::GenericBox*> box,
+		not_null<Window::SessionController*> controller) {
+	const auto list = WaitingList(&controller->session());
 	box->setTitle(rpl::single(Word("Waiting for an answer", "Ждут ответа")));
 	if (list.empty()) {
 		box->addRow(object_ptr<Ui::FlatLabel>(
@@ -726,6 +732,10 @@ QString Folder(const QString &name, const QString &prefix) {
 		return Word("Audio", "Аудио") + '/';
 	}
 	return Word("Files", "Файлы") + '/';
+}
+
+int WaitingCount(not_null<Main::Session*> session) {
+	return int(WaitingList(session).size());
 }
 
 void ShowWaiting(not_null<Window::SessionController*> controller) {

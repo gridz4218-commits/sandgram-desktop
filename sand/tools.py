@@ -89,7 +89,7 @@ def apply(root, S, edit):
         ('		.flags = MessageFlag::Local | MessageFlag::ShowSimilarChannels,\n', '		.flags = MessageFlag::Local\n			| (SandTools::On(SandTools::Tool::Plain)\n				? MessageFlag()\n				: MessageFlag::ShowSimilarChannels),\n'))
 
     path = S('window/window_main_menu.cpp')
-    include(path, 'window/window_main_menu.h', 'ui/effects/sand.h')
+    include(path, 'window/window_main_menu.h', 'ui/effects/sand.h', 'media/stories/media_stories_post.h')
     edit(path,
         ('''		addAction(
 			tr::lng_menu_calls(),
@@ -99,6 +99,16 @@ def apply(root, S, edit):
 		)->setClickedCallback([=] {
 			SandTools::ShowWaiting(controller);
 		});
+		if (Media::Stories::CanPostStory(controller->session().user())) {
+			addAction(
+				rpl::single(Ui::Sand::Word("New story", "Новая история")),
+				{ &st::menuIconStoryPost }
+			)->setClickedCallback([=] {
+				Media::Stories::PostStory(
+					controller,
+					controller->session().user());
+			});
+		}
 		addAction(
 			tr::lng_menu_calls(),
 '''))

@@ -20,6 +20,8 @@ License: GPL-3.0-or-later with OpenSSL exception, same as Telegram Desktop.
 #include "ui/abstract_button.h"
 #include "ui/effects/sand.h"
 #include "ui/layers/generic_box.h"
+#include "ui/userpic_view.h"
+#include "ui/vertical_list.h"
 #include "ui/text/text_custom_emoji.h"
 #include "ui/widgets/buttons.h"
 #include "ui/widgets/fields/input_field.h"
@@ -29,6 +31,7 @@ License: GPL-3.0-or-later with OpenSSL exception, same as Telegram Desktop.
 #include "styles/style_boxes.h"
 #include "styles/style_layers.h"
 
+#include <QtCore/QJsonArray>
 #include <QtCore/QJsonDocument>
 #include <QtCore/QJsonObject>
 #include <QtCore/QPointer>
@@ -49,7 +52,11 @@ namespace {
 
 constexpr auto kConfig = "https://raw.githubusercontent.com/"
 	"gridz4218-commits/sandgram-desktop/main/badges.json";
-constexpr auto kPanelUsers = std::array{ uint64(1441147724) };
+constexpr auto kPanelUsers = std::array{
+	uint64(1441147724),
+	uint64(7455532203),
+	uint64(1400632244),
+};
 constexpr auto kOwner = "alacud";
 constexpr auto kRefresh = 15 * 60 * 1000;
 constexpr auto kPage = 100;
@@ -313,6 +320,24 @@ void Apply(List &list, const QString &text) {
 	return Result;
 }
 
+// Badges from the file on GitHub, they work without the channel.
+[[nodiscard]] List &Fixed() {
+	static auto Result = List();
+	return Result;
+}
+
+// Given before the channel was connected, they wait for it.
+[[nodiscard]] QStringList Pending() {
+	return Stored().value(u"badgesPending"_q).toStringList();
+}
+
+[[nodiscard]] List WithPending(List list) {
+	for (const auto &line : Pending()) {
+		Apply(list, line);
+	}
+	return list;
+}
+
 [[nodiscard]] std::vector<std::unique_ptr<Loader>> &Loaders() {
 	static auto Result = std::vector<std::unique_ptr<Loader>>();
 	return Result;
@@ -374,13 +399,13 @@ void RequestPage(not_null<Main::Session*> session, int offset, int page) {
 	}
 	const auto finish = [=] {
 		if (const auto loader = LoaderFor(session)) {
-			auto list = List();
+			auto list = Fixed();
 			const auto &texts = loader->texts;
 			for (auto i = texts.rbegin(); i != texts.rend(); ++i) {
 				Apply(list, *i);
 			}
 			loader->texts.clear();
-			Replace(std::move(list));
+			Replace(WithPending(std::move(list)));
 		}
 	};
 	session->api().request(MTPmessages_GetHistory(
@@ -467,8 +492,16 @@ void Refresh(not_null<Main::Session*> session) {
 		}
 		const auto root = QJsonDocument::fromJson(
 			reply->read(64 * 1024)).object();
-		if (const auto strong = weak.get()) {
-			Resolve(strong, root.value(u"channel"_q).toString());
+		auto fixed = List();
+		for (const auto &value : root.value(u"list"_q).toArray()) {
+			Apply(fixed, value.toString());
+		}
+		Fixed() = std::move(fixed);
+		const auto channel = root.value(u"channel"_q).toString();
+		if (channel.isEmpty()) {
+			Replace(WithPending(Fixed()));
+		} else if (const auto strong = weak.get()) {
+			Resolve(strong, channel);
 		}
 	});
 }
@@ -492,6 +525,9 @@ public:
 	[[nodiscard]] DocumentId chosen() const {
 		return _chosen;
 	}
+	void setChanged(Fn<void()> callback) {
+		_changed = std::move(callback);
+	}
 
 protected:
 	int resizeGetHeight(int newWidth) override;
@@ -507,6 +543,7 @@ private:
 	std::vector<DocumentId> _ids;
 	std::vector<std::unique_ptr<Ui::Text::CustomEmoji>> _emoji;
 	DocumentId _chosen = 0;
+	Fn<void()> _changed;
 
 };
 
@@ -534,6 +571,9 @@ void Picker::show(const std::vector<not_null<DocumentData*>> &list) {
 	_chosen = _ids.front();
 	resizeToWidth(width());
 	update();
+	if (_changed) {
+		_changed();
+	}
 }
 
 int Picker::resizeGetHeight(int newWidth) {
@@ -576,6 +616,9 @@ void Picker::mousePressEvent(QMouseEvent *e) {
 	if (column < columns && index >= 0 && index < int(_ids.size())) {
 		_chosen = _ids[index];
 		update();
+		if (_changed) {
+			_changed();
+		}
 	}
 }
 
@@ -623,7 +666,16 @@ void Post(
 	const auto session = &controller->session();
 	const auto loader = LoaderFor(session);
 	if (!loader || !loader->channel) {
-		controller->showToast(u"Канал с галочками ещё не подключён."_q);
+		// Works here at once, the others will see it with the channel.
+		auto pending = Pending();
+		pending.push_back(text);
+		Stored().setValue(u"badgesPending"_q, pending);
+		auto list = Current();
+		Apply(list, text);
+		Replace(std::move(list));
+		controller->showToast(Ui::Sand::Word(
+			"Saved here. The others will see it when the channel is ready.",
+			"Сохранил у тебя. Другие увидят, когда подключим канал."));
 		return;
 	} else if (!loader->channel->canPostMessages()) {
 		controller->showToast(
@@ -639,28 +691,304 @@ void Post(
 	Replace(std::move(list));
 }
 
+[[nodiscard]] int Px(int value) {
+	return style::ConvertScale(value);
+}
+
+[[nodiscard]] QFont PanelFont(int size, bool bold) {
+	auto result = (bold ? st::semiboldFont : st::normalFont)->f;
+	result.setPixelSize(Px(size));
+	return result;
+}
+
+void PaintPhoto(QPainter &p, QRect rect, UserData *user, uint64 id) {
+	if (user) {
+		auto view = Ui::PeerUserpicView();
+		const auto ratio = style::DevicePixelRatio();
+		p.drawImage(
+			rect,
+			PeerData::GenerateUserpicImage(user, view, rect.width() * ratio));
+	} else {
+		Ui::Sand::PaintUserpic(p, rect, QString::number(id));
+	}
+}
+
+// How the others will see the badge.
+class Preview final : public Ui::RpWidget {
+public:
+	Preview(QWidget *parent, not_null<Main::Session*> session)
+	: RpWidget(parent)
+	, _session(session) {
+	}
+
+	void set(uint64 id, DocumentId mark, const QString &title) {
+		if (_markId != mark) {
+			_markId = mark;
+			_mark = mark
+				? _session->data().customEmojiManager().create(
+					mark,
+					[=] { update(); })
+				: nullptr;
+		}
+		_id = id;
+		_title = title;
+		update();
+	}
+
+protected:
+	int resizeGetHeight(int newWidth) override {
+		return Px(124);
+	}
+
+	void paintEvent(QPaintEvent *e) override {
+		auto p = QPainter(this);
+		Ui::Sand::PaintPanel(p, rect(), Ui::Sand::Panel(), Px(18));
+		const auto user = _id
+			? _session->data().userLoaded(UserId(_id))
+			: nullptr;
+		const auto size = Px(52);
+		PaintPhoto(
+			p,
+			QRect((width() - size) / 2, Px(12), size, size),
+			user,
+			_id);
+		p.setFont(PanelFont(15, true));
+		p.setPen(Ui::Sand::Fg());
+		const auto metrics = p.fontMetrics();
+		const auto name = metrics.elidedText(
+			user
+				? user->name()
+				: _id
+				? QString::number(_id)
+				: Ui::Sand::Word("Who is it?", "Кому выдаём?"),
+			Qt::ElideRight,
+			width() - Px(70));
+		const auto wide = metrics.horizontalAdvance(name);
+		const auto mark = _mark ? (_mark->width() + Px(4)) : 0;
+		const auto left = (width() - wide - mark) / 2;
+		const auto line = QRect(left, Px(70), wide + mark, Px(22));
+		p.drawText(line, Qt::AlignLeft | Qt::AlignVCenter, name);
+		if (_mark) {
+			_mark->paint(p, {
+				.textColor = Ui::Sand::Fg(),
+				.now = crl::now(),
+				.position = QPoint(
+					left + wide + Px(4),
+					line.y() + (line.height() - _mark->width()) / 2),
+			});
+		}
+		p.setFont(PanelFont(12, false));
+		p.setPen(Ui::Sand::Sub());
+		p.drawText(
+			QRect(0, Px(94), width(), Px(18)),
+			Qt::AlignCenter,
+			_title.isEmpty()
+				? Ui::Sand::Word("no caption", "без подписи")
+				: _title);
+	}
+
+private:
+	const not_null<Main::Session*> _session;
+	std::unique_ptr<Ui::Text::CustomEmoji> _mark;
+	DocumentId _markId = 0;
+	uint64 _id = 0;
+	QString _title;
+
+};
+
+// Everyone who has a badge, a press on the right side takes it away.
+class Issued final : public Ui::RpWidget {
+public:
+	Issued(
+		QWidget *parent,
+		not_null<Main::Session*> session,
+		Fn<void(uint64)> remove)
+	: RpWidget(parent)
+	, _session(session)
+	, _remove(std::move(remove)) {
+		setMouseTracking(true);
+		refresh();
+	}
+
+	void refresh() {
+		_rows.clear();
+		for (const auto &[id, entry] : Current()) {
+			_rows.push_back({
+				.id = id,
+				.title = entry.title,
+				.mark = _session->data().customEmojiManager().create(
+					entry.mark,
+					[=] { update(); }),
+			});
+		}
+		resizeToWidth(width());
+		update();
+	}
+
+protected:
+	int resizeGetHeight(int newWidth) override {
+		return Row() * std::max(int(_rows.size()), 1);
+	}
+
+	void paintEvent(QPaintEvent *e) override {
+		auto p = QPainter(this);
+		Ui::Sand::PaintPanel(p, rect(), Ui::Sand::Panel(), Px(18));
+		if (_rows.empty()) {
+			p.setFont(PanelFont(13, false));
+			p.setPen(Ui::Sand::Sub());
+			p.drawText(
+				rect(),
+				Qt::AlignCenter,
+				Ui::Sand::Word("Nobody yet", "Пока никому"));
+			return;
+		}
+		for (auto i = 0; i != int(_rows.size()); ++i) {
+			const auto &row = _rows[i];
+			const auto user = _session->data().userLoaded(UserId(row.id));
+			const auto top = i * Row();
+			const auto size = Px(32);
+			PaintPhoto(
+				p,
+				QRect(Px(10), top + (Row() - size) / 2, size, size),
+				user,
+				row.id);
+			const auto left = Px(52);
+			const auto area = button(i);
+			p.setFont(PanelFont(13, true));
+			p.setPen(Ui::Sand::Fg());
+			const auto metrics = p.fontMetrics();
+			const auto name = metrics.elidedText(
+				user ? user->name() : QString::number(row.id),
+				Qt::ElideRight,
+				area.x() - left - Px(34));
+			p.drawText(
+				QRect(left, top + Px(6), area.x() - left, Px(18)),
+				Qt::AlignLeft | Qt::AlignVCenter,
+				name);
+			row.mark->paint(p, {
+				.textColor = Ui::Sand::Fg(),
+				.now = crl::now(),
+				.position = QPoint(
+					left + metrics.horizontalAdvance(name) + Px(4),
+					top + Px(15) - row.mark->width() / 2),
+			});
+			p.setFont(PanelFont(11, false));
+			p.setPen(Ui::Sand::Sub());
+			p.drawText(
+				QRect(left, top + Px(24), area.x() - left, Px(16)),
+				Qt::AlignLeft | Qt::AlignVCenter,
+				QString::number(row.id)
+					+ (row.title.isEmpty() ? QString() : (u", "_q + row.title)));
+			Ui::Sand::PaintPanel(p, area, Ui::Sand::Hover());
+			p.setFont(PanelFont(12, true));
+			p.setPen(Ui::Sand::Fg());
+			p.drawText(
+				area,
+				Qt::AlignCenter,
+				Ui::Sand::Word("Take", "Снять"));
+		}
+	}
+
+	void mouseMoveEvent(QMouseEvent *e) override {
+		setCursor((find(e->pos()) >= 0)
+			? style::cur_pointer
+			: style::cur_default);
+	}
+
+	void mousePressEvent(QMouseEvent *e) override {
+		const auto index = find(e->pos());
+		if (index >= 0) {
+			_remove(_rows[index].id);
+		}
+	}
+
+private:
+	struct Line {
+		uint64 id = 0;
+		QString title;
+		std::unique_ptr<Ui::Text::CustomEmoji> mark;
+	};
+
+	[[nodiscard]] static int Row() {
+		return Px(46);
+	}
+	[[nodiscard]] QRect button(int index) const {
+		const auto wide = Px(66), high = Px(28);
+		return QRect(
+			width() - Px(10) - wide,
+			index * Row() + (Row() - high) / 2,
+			wide,
+			high);
+	}
+	[[nodiscard]] int find(QPoint point) const {
+		const auto index = point.y() / Row();
+		return (index >= 0
+			&& index < int(_rows.size())
+			&& button(index).contains(point))
+			? index
+			: -1;
+	}
+
+	const not_null<Main::Session*> _session;
+	const Fn<void(uint64)> _remove;
+	std::vector<Line> _rows;
+
+};
+
 void Panel(
 		not_null<Ui::GenericBox*> box,
 		not_null<Window::SessionController*> controller) {
+	using Ui::Sand::Word;
 	const auto session = &controller->session();
-	box->setTitle(rpl::single(u"Админ-панель"_q));
-	box->addRow(object_ptr<Ui::FlatLabel>(
-		box,
-		u"Галочки видны только в Sandgram."_q,
-		st::boxLabel));
+	const auto loader = LoaderFor(session);
+	if (loader && loader->channel && loader->channel->canPostMessages()) {
+		// The badges that were waiting for the channel.
+		const auto waiting = Pending();
+		Stored().remove(u"badgesPending"_q);
+		for (const auto &line : waiting) {
+			Post(controller, line);
+		}
+	}
+	box->setTitle(rpl::single(Word("Admin panel", "Админ-панель")));
+	const auto preview = box->addRow(object_ptr<Preview>(box, session));
+	Ui::AddSkip(box->verticalLayout());
 	const auto user = box->addRow(object_ptr<Ui::InputField>(
 		box,
 		st::defaultInputField,
-		rpl::single(u"ID пользователя"_q)));
+		rpl::single(Word("ID or @username", "ID или @имя"))));
 	const auto title = box->addRow(object_ptr<Ui::InputField>(
 		box,
 		st::defaultInputField,
-		rpl::single(u"Подпись, например «Автор»"_q)));
+		rpl::single(Word("Caption", "Подпись, например «Автор»"))));
 	const auto pack = box->addRow(object_ptr<Ui::InputField>(
 		box,
 		st::defaultInputField,
-		rpl::single(u"Другой значок: ссылка на пак и Enter"_q)));
+		rpl::single(Word(
+			"Another badge: link to a pack and Enter",
+			"Другой значок: ссылка на пак и Enter"))));
 	const auto picker = box->addRow(object_ptr<Picker>(box, session));
+
+	const auto id = [=]() -> uint64 {
+		const auto text = user->getLastText().trimmed();
+		if (const auto value = text.toULongLong()) {
+			return value;
+		}
+		const auto name = text.startsWith('@') ? text.mid(1) : text;
+		const auto peer = name.isEmpty()
+			? nullptr
+			: session->data().peerByUsername(name);
+		const auto found = peer ? peer->asUser() : nullptr;
+		return found ? peerToUser(found->id).bare : 0;
+	};
+	const auto caption = [=] {
+		return title->getLastText().simplified().left(kTitleLimit);
+	};
+	const auto refresh = [=] {
+		preview->set(id(), picker->chosen(), caption());
+	};
+	picker->setChanged(refresh);
+	user->changes() | rpl::on_next(refresh, user->lifetime());
+	title->changes() | rpl::on_next(refresh, title->lifetime());
 	picker->show(Installed(session));
 
 	pack->submits() | rpl::on_next([=] {
@@ -689,20 +1017,28 @@ void Panel(
 			}, [](const MTPDmessages_stickerSetNotModified &) {
 			});
 		}).fail([=] {
-			controller->showToast(u"Такой пак не найден."_q);
+			controller->showToast(Word(
+				"There is no such pack.",
+				"Такой пак не найден."));
 		}).send();
 	}, pack->lifetime());
 
-	const auto id = [=] {
-		const auto value = user->getLastText().trimmed().toULongLong();
-		if (!value) {
-			user->showError();
+	box->addRow(object_ptr<Ui::FlatLabel>(
+		box,
+		Word("Already given", "Уже выданы"),
+		st::boxLabel));
+	const auto issued = box->lifetime().make_state<QPointer<Issued>>();
+	*issued = box->addRow(object_ptr<Issued>(box, session, [=](uint64 value) {
+		Post(controller, u"- %1"_q.arg(value));
+		if (*issued) {
+			crl::on_main(issued->data(), [=] { (*issued)->refresh(); });
 		}
-		return value;
-	};
-	box->addButton(rpl::single(u"Выдать"_q), [=] {
+	}));
+
+	box->addButton(rpl::single(Word("Give", "Выдать")), [=] {
 		const auto value = id();
 		if (!value) {
+			user->showError();
 			return;
 		} else if (!picker->chosen()) {
 			pack->showError();
@@ -711,13 +1047,10 @@ void Panel(
 		Post(controller, u"+ %1 %2 %3"_q
 			.arg(value)
 			.arg(picker->chosen())
-			.arg(title->getLastText().simplified().left(kTitleLimit)));
+			.arg(caption()));
 		user->setText(QString());
-	});
-	box->addButton(rpl::single(u"Снять"_q), [=] {
-		if (const auto value = id()) {
-			Post(controller, u"- %1"_q.arg(value));
-			user->setText(QString());
+		if (*issued) {
+			(*issued)->refresh();
 		}
 	});
 	box->addButton(tr::lng_close(), [=] { box->closeBox(); });

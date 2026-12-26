@@ -38,6 +38,7 @@ License: GPL-3.0-or-later with OpenSSL exception, same as Telegram Desktop.
 #include <QtWidgets/QWidget>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <map>
@@ -331,6 +332,14 @@ void PutGrain(QImage &to, float x, float y, float light) {
 	AddLight(next + 4, int(full * fx * fy));
 }
 
+struct Flake {
+	float x = 0.f; // Parts of the width and of the height.
+	float y = 0.f;
+	float speed = 0.f;
+	float size = 1.f;
+	float phase = 0.f;
+};
+
 struct Scene {
 	QPointer<QWidget> widget;
 	QImage cache;
@@ -352,6 +361,9 @@ struct Scene {
 	qint64 painted = 0;
 	int interval = kFrameMs;
 	float reach = 0.f;
+	std::vector<Flake> flakes;
+	qint64 snowed = 0;
+	bool snowing = false;
 };
 
 [[nodiscard]] QRect Around(const Scene &scene, QPointF point) {
@@ -510,6 +522,96 @@ void Render(Scene &scene, QSize size, qreal ratio) {
 	}
 	scene.cache.setDevicePixelRatio(ratio);
 	scene.size = size;
+}
+
+int &WinterState() {
+	static auto Value = std::clamp(QSettings(
+		QStringLiteral("woyd"),
+		QStringLiteral("Sandgram")
+	).value(QStringLiteral("winter"), 0).toInt(), 0, 3);
+	return Value;
+}
+
+qint64 &WinterSince() {
+	static auto Value = qint64(0);
+	return Value;
+}
+
+[[nodiscard]] QRectF FlakeRect(const Flake &flake, QSize fill) {
+	const auto sway = std::sin(flake.phase + flake.y * 9.f) * 9.f;
+	return QRectF(
+		flake.x * fill.width() + sway,
+		flake.y * (fill.height() + 8.f) - 4.f,
+		flake.size,
+		flake.size);
+}
+
+void MoveSnow(Scene &scene, QWidget *widget, QSize fill) {
+	const auto now = Clock();
+	const auto passed = std::min(int(now - scene.snowed), 120) / 1000.f;
+	scene.snowed = now;
+	auto region = QRegion();
+	for (auto &flake : scene.flakes) {
+		region += FlakeRect(flake, fill).toAlignedRect();
+		flake.y += flake.speed * passed / std::max(fill.height(), 1);
+		if (flake.y > 1.f) {
+			flake.y -= 1.f;
+			flake.x = float(QRandomGenerator::global()->generateDouble());
+		}
+		region += FlakeRect(flake, fill).toAlignedRect();
+	}
+	widget->update(region);
+}
+
+// Only the places of the flakes are painted again, so it is cheap.
+void PaintSnow(QPainter &p, Scene &scene, QWidget *widget, QSize fill) {
+	const auto level = WinterState();
+	const auto count = !level
+		? 0
+		: (WeakState() ? 14 : 34) * level;
+	auto &random = *QRandomGenerator::global();
+	const auto r = [&] { return float(random.generateDouble()); };
+	while (int(scene.flakes.size()) < count) {
+		const auto size = 1.4f + r() * r() * 2.6f;
+		scene.flakes.push_back({
+			.x = r(),
+			.y = r(),
+			.speed = 14.f + size * 13.f + r() * 12.f,
+			.size = size,
+			.phase = r() * kTwoPi,
+		});
+	}
+	scene.flakes.resize(count);
+	if (!count) {
+		return;
+	}
+	p.save();
+	p.setRenderHint(QPainter::Antialiasing);
+	p.setPen(Qt::NoPen);
+	auto color = Fg();
+	for (const auto &flake : scene.flakes) {
+		color.setAlphaF(std::min(0.3 + flake.size * 0.17, 0.9));
+		p.setBrush(color);
+		p.drawEllipse(FlakeRect(flake, fill));
+	}
+	p.restore();
+	if (scene.snowing || !Enabled()) {
+		return;
+	}
+	const auto active = widget->isActiveWindow();
+	scene.snowing = true;
+	QTimer::singleShot(!active ? 700 : WeakState() ? 80 : 40, widget, [=] {
+		auto &scene = SceneFor(widget);
+		scene.snowing = false;
+		if (!WinterState() || !widget->isVisible()) {
+			widget->update();
+		} else if (widget->isActiveWindow()) {
+			MoveSnow(scene, widget, fill);
+		} else {
+			scene.snowed = Clock();
+			widget->update(0, 0, 1, 1);
+		}
+	});
 }
 
 class Burst final : public QWidget {
@@ -988,6 +1090,7 @@ void PaintBackground(
 	}
 	p.setClipRect(clip, Qt::IntersectClip);
 	p.drawImage(0, 0, scene.cache);
+	PaintSnow(p, scene, widget, fill);
 	if ((moving || scene.dirty) && !scene.scheduled) {
 		scene.scheduled = true;
 		QTimer::singleShot(scene.interval, widget, [=] {
@@ -1098,6 +1201,29 @@ bool &BurstsState() {
 bool Weak() {
 	return WeakState();
 }
+
+int Winter() {
+	return WinterState();
+}
+
+void SetWinter(int level) {
+	level = std::clamp(level, 0, 3);
+	if (WinterState() == level) {
+		return;
+	}
+	if (!WinterState()) {
+		WinterSince() = Clock();
+	}
+	WinterState() = level;
+	Stored().setValue(QStringLiteral("winter"), level);
+	for (const auto &scene : Scenes()) {
+		if (scene->widget) {
+			scene->widget->window()->update();
+			scene->widget->update();
+		}
+	}
+}
+
 
 void SetWeak(bool enabled) {
 	if (WeakState() == enabled) {
@@ -1547,6 +1673,118 @@ void PaintCircle(QPainter &p, QRect rect, const QColor &color) {
 
 void PaintCircle(QPainter &p, QRect rect) {
 	PaintCircle(p, rect, Panel());
+}
+
+void PaintDrift(QPainter &p, QRect rect, int seed) {
+	const auto level = WinterState();
+	if (!level || rect.width() < Scaled(24)) {
+		return;
+	}
+	// The snow lies higher and higher during the first minutes.
+	const auto grown = std::clamp(
+		(Clock() - WinterSince()) / 90000.,
+		0.25,
+		1.);
+	const auto top = Scaled(2 + level) * grown;
+	const auto round = std::min(rect.width(), rect.height()) / 2.;
+	const auto left = rect.x() + round * 0.35;
+	const auto right = rect.x() + rect.width() - round * 0.35;
+	const auto base = [&](double x) {
+		const auto near = std::min(
+			x - rect.x(),
+			rect.x() + rect.width() - x);
+		const auto part = std::max(round - near, 0.);
+		return rect.y()
+			+ round
+			- std::sqrt(std::max(round * round - part * part, 0.));
+	};
+	const auto height = [&](double x) {
+		const auto wave = 0.62
+			+ 0.2 * std::sin(x * 0.045 + seed)
+			+ 0.12 * std::sin(x * 0.13 + seed * 2.3)
+			+ 0.06 * std::sin(x * 0.41 + seed);
+		const auto edge = std::min({ x - left, right - x, round })
+			/ std::max(round, 1.);
+		return top * wave * std::sqrt(std::clamp(edge, 0., 1.));
+	};
+	auto path = QPainterPath();
+	path.moveTo(left, base(left) + 0.6);
+	for (auto x = left; x <= right; x += 2.) {
+		path.lineTo(x, base(x) - height(x));
+	}
+	path.lineTo(right, base(right) + 0.6);
+	for (auto x = right; x >= left; x -= 2.) {
+		path.lineTo(x, base(x) + 0.6);
+	}
+	path.closeSubpath();
+	p.save();
+	p.setRenderHint(QPainter::Antialiasing);
+	p.fillPath(path, Fg());
+	p.restore();
+}
+
+void PaintBubble(
+		QPainter &p,
+		QPointF center,
+		double radius,
+		const QColor &tint,
+		double phase,
+		double jelly) {
+	constexpr auto kPoints = 28;
+	const auto wobble = 0.03 + 0.1 * std::clamp(jelly, 0., 1.);
+	auto points = std::array<QPointF, kPoints>();
+	for (auto i = 0; i != kPoints; ++i) {
+		const auto a = i * kTwoPi / kPoints;
+		const auto r = radius * (1.
+			+ wobble * std::sin(2 * a + phase)
+			+ wobble * 0.7 * std::sin(3 * a - phase * 0.8 + 1.));
+		points[i] = center + QPointF(std::cos(a) * r, std::sin(a) * r);
+	}
+	const auto between = [&](int i) {
+		return (points[i % kPoints] + points[(i + 1) % kPoints]) / 2.;
+	};
+	auto path = QPainterPath(between(0));
+	for (auto i = 1; i <= kPoints; ++i) {
+		path.quadTo(points[i % kPoints], between(i));
+	}
+	path.closeSubpath();
+
+	const auto white = [](double alpha) {
+		return QColor(255, 255, 255, int(255 * alpha));
+	};
+	auto rim = tint.isValid() ? tint : QColor(255, 255, 255);
+	rim.setAlphaF(0.3);
+	p.save();
+	p.setRenderHint(QPainter::Antialiasing);
+	auto glass = QRadialGradient(center, radius * 1.06);
+	glass.setColorAt(0., white(0.04));
+	glass.setColorAt(0.7, white(0.08));
+	glass.setColorAt(0.92, rim);
+	glass.setColorAt(1., white(0.34));
+	p.fillPath(path, glass);
+	auto light = QRadialGradient(
+		center - QPointF(radius * 0.42, radius * 0.55),
+		radius * 0.8);
+	light.setColorAt(0., white(0.26));
+	light.setColorAt(1., white(0.));
+	p.fillPath(path, light);
+	auto border = QLinearGradient(
+		center - QPointF(radius * 0.8, radius),
+		center + QPointF(radius * 0.8, radius));
+	border.setColorAt(0., white(0.75));
+	border.setColorAt(0.35, white(0.2));
+	border.setColorAt(0.65, white(0.16));
+	border.setColorAt(1., white(0.6));
+	p.setPen(QPen(QBrush(border), 1.));
+	p.setBrush(Qt::NoBrush);
+	p.drawPath(path);
+	p.translate(center);
+	p.rotate(-36.);
+	p.setPen(Qt::NoPen);
+	p.setBrush(white(0.8));
+	p.drawEllipse(QPointF(0., -radius * 0.76), radius * 0.24, radius * 0.065);
+	p.drawEllipse(QPointF(radius * 0.4, -radius * 0.66), radius * 0.05, radius * 0.05);
+	p.restore();
 }
 
 void PaintRail(QPainter &p, QRect rect) {

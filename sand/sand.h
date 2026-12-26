@@ -72,6 +72,22 @@ void SetTypingSparks(bool enabled);
 [[nodiscard]] bool Weak();
 void SetWeak(bool enabled);
 
+// Winter: 0 - off, 1..3 - how much snow falls behind the messages.
+[[nodiscard]] int Winter();
+void SetWinter(int level);
+
+// A soap bubble for a gift, jelly is 0..1 while it moves.
+void PaintBubble(
+	QPainter &p,
+	QPointF center,
+	double radius,
+	const QColor &tint,
+	double phase,
+	double jelly);
+
+// Snow that lies on the top border of a round panel.
+void PaintDrift(QPainter &p, QRect rect, int seed);
+
 // The picture falls into sand and the wind takes it away.
 void Blow(QWidget *window, QImage picture, QRect rect);
 
