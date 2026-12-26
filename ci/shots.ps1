@@ -93,9 +93,16 @@ if (-not $p.HasExited) {
   Tap 500 180; Start-Sleep 2; Shot 'profile_closed'
   [void][W]::SetCursorPos(500, 500); Wheel 3; Start-Sleep 1; Shot 'profile_down'
   [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 1
+  Tap 220 288; Start-Sleep 3; Tap 671 56; Start-Sleep 2; Shot 'profile_color'
+  [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 1
+  Tap 220 224; Start-Sleep 2; Tap 671 56; Start-Sleep 2
+  [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 1
   # The menu grows from the photo, its white button opens the settings.
   Tap 39 57; Start-Sleep 1; Shot 'menu'
-  Tap 137 339; Start-Sleep 1; Shot 'menu_winter'
+  Tap 137 278; Start-Sleep 2; Shot 'player_mine'
+  [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 1
+  Tap 39 57; Start-Sleep 1
+  Tap 137 376; Start-Sleep 1; Shot 'menu_winter'
   Tap 235 65; Start-Sleep 2; Shot 'sandgram_settings'
   [void][W]::SetCursorPos(620, 450); Wheel 5; Start-Sleep 1; Shot 'sandgram_down'
   Tap 300 208; Start-Sleep 2; Shot 'chat_settings'
