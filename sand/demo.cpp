@@ -247,6 +247,7 @@ void StartDemo() {
 			const auto theme = qEnvironmentVariable("SANDGRAM_DEMO");
 			if (theme.size() > 1) {
 				const auto path = u":/gui/%1.tdesktop-theme"_q.arg(theme);
+				Core::App().settings().setSystemDarkModeEnabled(false);
 				if (theme.startsWith(u"night"_q)) {
 					Window::Theme::ToggleNightMode(path);
 				} else {
