@@ -25,15 +25,17 @@ jobs:
           (cd app && zip -qr9 "../$ZIP" .)
           SUM=$(sha256sum "$ZIP" | cut -d' ' -f1)
           git fetch -q --depth 1 origin screens
-          for n in chat chat_second chat_mark; do
+          SHOTS="chat chat_second theme_day-blue theme_night theme_night-green profile sandgram_settings"
+          for n in $SHOTS; do
             git show "FETCH_HEAD:$(git ls-tree --name-only FETCH_HEAD | grep -E "^[0-9]+_$n\.png$")" > "$n.png"
           done
           python3 -m pip install -q --break-system-packages pillow
           python3 -c "
+          import sys
           from PIL import Image
-          for n in ('chat', 'chat_second', 'chat_mark'):
+          for n in sys.argv[1:]:
               i = Image.open(n + '.png').convert('RGB')
-              i.crop((8, 1, i.width - 8, i.height - 8)).save(n + '.png')"
+              i.crop((8, 1, i.width - 8, i.height - 8)).save(n + '.png')" $SHOTS
           LINK="https://github.com/$GITHUB_REPOSITORY/releases/download/v$VERSION"
           sed -e "s|{version}|$VERSION|g" -e "s|{link}|$LINK|g" -e "s|{zip}|$ZIP|g" -e "s|{run}|$RUN|g" -e "s|{commit}|$COMMIT|g" -e "s|{sum}|$SUM|g" -e "s|{repo}|$GITHUB_REPOSITORY|g" "releases/$VERSION.md" > notes.md
-          gh release create "v$VERSION" "$ZIP" chat.png chat_second.png chat_mark.png --target "$GITHUB_SHA" --title "Sandgram v$VERSION" --notes-file notes.md --latest
+          gh release create "v$VERSION" "$ZIP" $(printf '%s.png ' $SHOTS) --target "$GITHUB_SHA" --title "Sandgram v$VERSION" --notes-file notes.md --latest
