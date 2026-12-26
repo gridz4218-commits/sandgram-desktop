@@ -110,11 +110,11 @@ if (-not $p.HasExited) {
   Tap 300 126; Start-Sleep 2; Shot 'account'
   Tap 300 454; Start-Sleep 2; Shot 'main_settings'
   [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 4; Shot 'winter'
-  # Three messages are chosen with the mouse and become a picture.
-  [void][W]::SetCursorPos(700, 440); Start-Sleep -Milliseconds 300; [W]::mouse_event(2, 0, 0, 0, 0)
-  foreach ($y in 450, 480, 520, 560, 600, 612) { [void][W]::SetCursorPos(700, $y); Start-Sleep -Milliseconds 120 }
-  [W]::mouse_event(4, 0, 0, 0, 0); Start-Sleep 1; Shot 'chosen'
-  [void][W]::SetCursorPos(460, 554); Start-Sleep -Milliseconds 300; [W]::mouse_event(8, 0, 0, 0, 0); [W]::mouse_event(16, 0, 0, 0, 0)
+  # A message is chosen and becomes a picture.
+  function Menu($x, $y) { [void][W]::SetCursorPos($x, $y); Start-Sleep -Milliseconds 300; [W]::mouse_event(8, 0, 0, 0, 0); [W]::mouse_event(16, 0, 0, 0, 0); Start-Sleep 1 }
+  Menu 460 554; [System.Windows.Forms.SendKeys]::SendWait('{UP}{ENTER}'); Start-Sleep 1
+  Tap 440 591; Start-Sleep 1; Shot 'chosen'
+  Menu 460 554
   Start-Sleep 1; Shot 'chosen_menu'
   [System.Windows.Forms.SendKeys]::SendWait('{UP}{UP}{ENTER}'); Start-Sleep 2; Shot 'picture'
   [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 1
