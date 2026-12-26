@@ -905,16 +905,22 @@ bool Element::sandHidesInfo() const {
 		return QLocale().toString(dateTime().time(), QLocale::ShortFormat);
 	};
 	if (sandTimeShown()) {
+		const auto text = sandTimeText();
+		const auto area = QRect(
+			0,
+			marginTop() - st::msgMargin.top() - st::sandTimeHeight,
+			width(),
+			st::sandTimeHeight);
+		auto pill = QRect(
+			0,
+			0,
+			st::sandTimeFont->width(text) + st::sandTimeFont->height,
+			st::sandTimeFont->height * 3 / 2);
+		pill.moveCenter(area.center());
+		Ui::Sand::PaintPill(p, pill);
 		p.setFont(st::sandTimeFont);
 		p.setPen(Ui::Sand::Sub());
-		p.drawText(
-			QRect(
-				0,
-				marginTop() - st::msgMargin.top() - st::sandTimeHeight,
-				width(),
-				st::sandTimeHeight),
-			Qt::AlignHCenter | Qt::AlignBottom,
-			sandTimeText());
+		p.drawText(area, Qt::AlignCenter, text);
 	}
 '''),
         ('''		ensureSummarizeButton();
