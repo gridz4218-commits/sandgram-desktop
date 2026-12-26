@@ -1690,10 +1690,10 @@ void PaintDrift(QPainter &p, QRect rect, int seed) {
 	const auto left = rect.x() + round * 0.35;
 	const auto right = rect.x() + rect.width() - round * 0.35;
 	const auto base = [&](double x) {
-		const auto near = std::min(
+		const auto side = std::min(
 			x - rect.x(),
 			rect.x() + rect.width() - x);
-		const auto part = std::max(round - near, 0.);
+		const auto part = std::max(round - side, 0.);
 		return rect.y()
 			+ round
 			- std::sqrt(std::max(round * round - part * part, 0.));
