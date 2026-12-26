@@ -1,6 +1,11 @@
 name: Sandgram for Windows
 on:
   workflow_dispatch:
+    inputs:
+      quick_fix:
+        description: 'Quick Fix (require previous Windows build, skip screenshots)'
+        type: boolean
+        default: false
   workflow_run: { workflows: [Libraries], types: [completed] }
 permissions: { contents: read }
 jobs:
@@ -71,6 +76,19 @@ jobs:
           path: ${{ env.TBUILD }}\tdesktop\out
           key: out-${{ env.KEY }}-x
           restore-keys: out-${{ env.KEY }}-
+      - name: Require incremental build cache
+        if: inputs.quick_fix
+        shell: pwsh
+        run: |
+          $out = Join-Path $env:TBUILD 'tdesktop/out'
+          foreach ($file in 'sand_manifest.json', 'CMakeCache.txt', 'Release/Telegram.exe') {
+            if (!(Test-Path (Join-Path $out $file) -PathType Leaf)) {
+              throw "Quick Fix stopped. Missing cached $file."
+            }
+          }
+          if (!(Get-ChildItem $out -Filter *.obj -File -Recurse | Select-Object -First 1)) {
+            throw "Quick Fix stopped. No cached object files."
+          }
       - run: python own\ci\stamp.py %TBUILD%\tdesktop
       - name: Build
         id: build
@@ -98,7 +116,7 @@ jobs:
         with: { name: Sandgram-Windows, path: Sandgram, retention-days: 14 }
   shots:
     needs: build
-    if: ${{ !cancelled() && needs.build.result == 'success' }}
+    if: ${{ !cancelled() && !inputs.quick_fix && needs.build.result == 'success' }}
     runs-on: windows-latest
     timeout-minutes: 20
     permissions: { contents: write }
