@@ -39,6 +39,10 @@ License: GPL-3.0-or-later with OpenSSL exception, same as Telegram Desktop.
 #include <QtNetwork/QNetworkReply>
 #include <QtNetwork/QNetworkRequest>
 
+#ifdef Q_OS_WIN
+#pragma comment(lib, "Dnsapi.lib") // Qt Network needs it here.
+#endif
+
 namespace SandBadges {
 namespace {
 
