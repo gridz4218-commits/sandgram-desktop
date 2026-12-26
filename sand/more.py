@@ -43,7 +43,7 @@ def themes(root, S, edit, names):
 			qColor("{received}"),
 			qColor("{sent}"),
 			qColor("{inactive}"),
-			rpl::single(Ui::Sand::Word({title})),
+			rpl::deferred([] {{ return rpl::single(Ui::Sand::Word({title})); }}),
 			{path},
 			qColor("{accent}")
 		}},
