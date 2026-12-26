@@ -7,6 +7,7 @@ import look
 import more
 import next as fresh
 import theme
+import tools
 import ui
 
 here = os.path.dirname(os.path.abspath(__file__))
@@ -37,15 +38,15 @@ edit(S('core/version.h'),
     ('{53F49750-6209-4FBF-9CA8-7A333C87D1ED}', '{6B0D1E52-3C7A-4F0E-9A41-5A4E44475241}'),
     ('AppName = "Telegram Desktop"_cs', 'AppName = "Sandgram"_cs'),
     ('AppFile = "Telegram"_cs', 'AppFile = "Sandgram"_cs'))
-edit(S('boxes/about_box.cpp'), ('auto result = QString::fromLatin1(AppVersionStr);', 'auto result = u"0.06"_q;'))
+edit(S('boxes/about_box.cpp'), ('auto result = QString::fromLatin1(AppVersionStr);', 'auto result = u"0.07"_q;'))
 edit(os.path.join(root, 'Resources', 'winrc', 'Telegram.rc'),
-    ('FILEVERSION 7,5,4,0', 'FILEVERSION 0,6,0,0'),
-    ('PRODUCTVERSION 7,5,4,0', 'PRODUCTVERSION 0,6,0,0'),
+    ('FILEVERSION 7,5,4,0', 'FILEVERSION 0,7,0,0'),
+    ('PRODUCTVERSION 7,5,4,0', 'PRODUCTVERSION 0,7,0,0'),
     ('"CompanyName", "Telegram FZ-LLC"', '"CompanyName", "woyd"'),
     ('"FileDescription", "Telegram Desktop"', '"FileDescription", "Sandgram"'),
-    ('"FileVersion", "7.5.4.0"', '"FileVersion", "0.06"'),
+    ('"FileVersion", "7.5.4.0"', '"FileVersion", "0.07"'),
     ('"ProductName", "Telegram Desktop"', '"ProductName", "Sandgram"'),
-    ('"ProductVersion", "7.5.4.0"', '"ProductVersion", "0.06"'))
+    ('"ProductVersion", "7.5.4.0"', '"ProductVersion", "0.07"'))
 edit(S('window/main_window.cpp'), ('u"Telegram"_q : user', 'u"Sandgram"_q : user'))
 edit(S('window/window_main_menu.cpp'), ('u"Telegram Desktop"_q', 'u"Sandgram"_q'))
 
@@ -375,4 +376,5 @@ for name, scheme in theme.variants(colors).items():
     with open(os.path.join(themes, name + '.tdesktop-theme'), 'w', encoding='utf-8', newline='\n') as f:
         f.write('// Sandgram\n' + ''.join(f'{k}: {v};\n' for k, v in scheme.items()))
 more.apply(root, S, edit, colors)
+tools.apply(root, S, edit)
 print('Sandgram applied, colors:', len(used), 'of', len(colors))
