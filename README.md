@@ -7,10 +7,7 @@
 **Быстрый клиент Telegram для Windows в чёрно-белом стиле.**<br>
 Фон чата, фото и анимации собраны из живого песка.
 
-<a href="https://github.com/gridz4218-commits/sandgram-desktop/releases/latest"><img src="https://img.shields.io/badge/Скачать_для_Windows-ffffff?style=for-the-badge" alt="Скачать для Windows" height="42"></a>
-
-<img src="https://img.shields.io/github/v/release/gridz4218-commits/sandgram-desktop?style=flat-square&label=версия&labelColor=111111&color=333333" alt="Версия">
-<img src="https://img.shields.io/github/downloads/gridz4218-commits/sandgram-desktop/total?style=flat-square&label=скачали&labelColor=111111&color=333333" alt="Скачали">
+<a href="https://github.com/gridz4218-commits/sandgram-desktop/releases/latest"><img src="docs/button.svg" alt="Скачать для Windows" height="60"></a>
 
 <br>
 
