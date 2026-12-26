@@ -484,7 +484,7 @@ namespace SandWords {
     include(path, 'history/view/history_view_top_bar_widget.h', 'ui/empty_userpic.h')
     change(path, lambda text: text
         .replace('st::topBarHeight', 'barHeight()')
-        .replace('st::topBarMenuPosition.y()', '(st::topBarMenuPosition.y()\n						+ (barHeight() - st::topBarHeight) / 2)'))
+        .replace('st::topBarMenuPosition.y()', '(st::topBarMenuPosition.y()\n						+ (sandBig()\n							? (st::sandTopBarTop + (st::sandTopBarPhoto - st::topBarHeight) / 2)\n							: 0))'))
     edit(path,
         (', _call(this, st::topBarCall)\n, _groupCall(this, st::topBarGroupCall)\n, _search(this, st::topBarSearch)\n',
          ', _call(this, st::sandTopBarCall)\n, _groupCall(this, st::topBarGroupCall)\n, _sandVideo(this, st::sandTopBarVideo)\n, _search(this, st::sandTopBarSearch)\n'),
@@ -579,7 +579,7 @@ void TopBarWidget::paintSandBar(QPainter &p) {
 		: QString();
 	const auto photoPeer = namePeer ? namePeer : peer;
 
-	// The photo.
+	// The photo in the middle with a ring of sand, the name is below.
 	const auto size = st::sandTopBarPhoto;
 	const auto center = width() / 2;
 	const auto photo = QRect(
@@ -587,11 +587,35 @@ void TopBarWidget::paintSandBar(QPainter &p) {
 		st::sandTopBarTop,
 		size,
 		size);
-	const auto ring = style::ConvertScale(5);
-	Ui::Sand::PaintCircle(
+	const auto connecting = bool(_connecting);
+	const auto withStatus = ((_activeChat.section == Section::History)
+		|| (_activeChat.section == Section::Replies)
+		|| sublist)
+		&& !(peer && peer->isSelf() && !sublist);
+	const auto person = photoPeer ? photoPeer->asUser() : nullptr;
+	const auto online = person
+		&& withStatus
+		&& !connecting
+		&& !person->isBot()
+		&& Data::IsUserOnline(person, base::unixtime::now());
+	if (_sandOnline != online) {
+		const auto first = !_sandOnline.has_value();
+		_sandOnline = online;
+		if (first) {
+			_sandLeft.stop();
+		} else {
+			_sandLeft.start(
+				[=] { update(); },
+				online ? 1. : 0.,
+				online ? 0. : 1.,
+				online ? 500 : 1300);
+		}
+	}
+	Ui::Sand::PaintRing(
 		p,
-		photo.marginsAdded({ ring, ring, ring, ring }),
-		Ui::Sand::Bg());
+		this,
+		photo,
+		_sandLeft.value(online ? 0. : 1.));
 	if (photoPeer && photoPeer->isSelf()) {
 		Ui::EmptyUserpic::PaintSavedMessages(
 			p,
@@ -608,8 +632,6 @@ void TopBarWidget::paintSandBar(QPainter &p) {
 			width(),
 			size);
 	}
-
-	// The name in a pill below the photo.
 	const auto &font = st::sandTopBarNameStyle.font;
 	const auto useTitle = simple.isEmpty() && namePeer;
 	if (useTitle && (_titleNameVersion < namePeer->nameVersion())) {
@@ -619,24 +641,25 @@ void TopBarWidget::paintSandBar(QPainter &p) {
 			TopBarNameText(namePeer, _activeChat),
 			Ui::NameTextOptions());
 	}
-	const auto padding = style::ConvertScale(13);
-	const auto arrow = style::ConvertScale(16);
+	const auto available = std::max(
+		width() - 2 * style::ConvertScale(20),
+		style::ConvertScale(40));
 	const auto natural = useTitle
 		? (_title.maxWidth() + _sandBadge)
 		: font->width(simple);
-	const auto limit = std::max(
-		2 * (center - _rightTaken) - 2 * padding - arrow,
-		size + padding);
-	const auto nameWidth = std::min(natural, limit);
-	const auto pillWidth = padding + nameWidth + arrow + padding / 2;
-	const auto pill = QRect(
-		center - pillWidth / 2,
-		photo.y() + size - style::ConvertScale(5),
-		pillWidth,
-		st::sandTopBarPill);
-	Ui::Sand::PaintPanel(p, pill, Ui::Sand::Panel());
-	const auto nameLeft = pill.x() + padding;
-	const auto nameTop = pill.y() + (pill.height() - font->height) / 2;
+	const auto nameWidth = std::min(natural, available);
+	const auto nameLeft = center - nameWidth / 2;
+	const auto nameTop = photo.y() + size + style::ConvertScale(7);
+	const auto half = std::max(nameWidth, size) / 2 + style::ConvertScale(10);
+	const auto capsule = QRect(
+		center - half,
+		photo.y(),
+		2 * half,
+		barHeight() - photo.y());
+	if (_sandCapsule != capsule) {
+		_sandCapsule = capsule;
+		crl::on_main(this, [=] { updateMembersShowArea(); });
+	}
 	if (useTitle) {
 		const auto history = _activeChat.key.history();
 		const auto badge = _titleBadge.drawGetWidth(p, {
@@ -680,38 +703,25 @@ void TopBarWidget::paintSandBar(QPainter &p) {
 			nameTop + font->ascent,
 			font->elided(simple, nameWidth));
 	}
-	{
-		auto hq = PainterHighQualityEnabler(p);
-		auto pen = QPen(Ui::Sand::Sub());
-		pen.setWidthF(style::ConvertFloatScale(1.6));
-		pen.setCapStyle(Qt::RoundCap);
-		pen.setJoinStyle(Qt::RoundJoin);
-		p.setPen(pen);
-		p.setBrush(Qt::NoBrush);
-		const auto x = nameLeft + nameWidth + style::ConvertFloatScale(6.);
-		const auto y = pill.y() + pill.height() / 2.;
-		const auto step = style::ConvertFloatScale(3.5);
-		const QPointF points[] = {
-			{ x, y - step },
-			{ x + step, y },
-			{ x, y + step },
-		};
-		p.drawPolyline(points, 3);
-	}
-
-	// Online, typing and connecting on the left.
-	const auto left = _leftTaken;
-	const auto available = photo.x() - left - padding;
-	const auto withStatus = (_activeChat.section == Section::History)
-		|| (_activeChat.section == Section::Replies)
-		|| sublist;
-	if (!withStatus
-		|| (peer && peer->isSelf() && !sublist)
-		|| available < style::ConvertScale(40)) {
+	if (!withStatus) {
 		return;
 	}
-	const auto top = (barHeight() - st::dialogsTextFont->height) / 2;
-	p.setFont(st::dialogsTextFont);
+	const auto &tinyFont = st::dialogsTextFont;
+	const auto custom = sublist || (_activeChat.section == Section::Replies);
+	const auto acting = _sendAction && _sendAction->sandWidth();
+	const auto statusWidth = std::min(connecting
+		? (st::topBarConnectingPosition.x()
+			+ st::topBarConnectingAnimation.size.width()
+			+ st::topBarConnectingSkip
+			+ tinyFont->width(tr::lng_status_connecting(tr::now)))
+		: acting
+		? _sendAction->sandWidth()
+		: custom
+		? tinyFont->width(_customTitleText)
+		: _titlePeerText.maxWidth(), available);
+	const auto left = center - statusWidth / 2;
+	const auto top = nameTop + font->height + style::ConvertScale(1);
+	p.setFont(tinyFont);
 	if (!paintConnectingState(p, left, top, width())
 		&& !paintSendAction(
 			p,
@@ -726,15 +736,7 @@ void TopBarWidget::paintSandBar(QPainter &p) {
 }
 '''),
         ('	int membersTextLeft = _leftTaken;\n', '''	if (sandBig()) {
-		const auto textHeight = st::dialogsTextFont->height;
-		return myrtlrect(
-			_leftTaken,
-			(barHeight() - textHeight) / 2,
-			std::clamp(
-				_titlePeerText.maxWidth(),
-				0,
-				std::max(width() / 2 - st::sandTopBarPhoto - _leftTaken, 0)),
-			textHeight);
+		return _sandCapsule;
 	}
 	int membersTextLeft = _leftTaken;
 '''),
@@ -750,7 +752,9 @@ void TopBarWidget::paintSandBar(QPainter &p) {
         ('''	const auto otherButtonsTop = std::max(selectedButtonsTop, searchFieldTop)
 		+ barHeight();
 	const auto backButtonTop = selectedButtonsTop + barHeight();
-''', '''	const auto sandShift = (barHeight() - st::topBarHeight) / 2;
+''', '''	const auto sandShift = sandBig()
+		? (st::sandTopBarTop + (st::sandTopBarPhoto - st::topBarHeight) / 2)
+		: 0;
 	const auto otherButtonsTop = std::max(selectedButtonsTop, searchFieldTop)
 		+ barHeight()
 		+ sandShift;
@@ -768,9 +772,26 @@ void TopBarWidget::paintSandBar(QPainter &p) {
 		};
 		put(_menuToggle.data());
 		put(_search.data());
-		put(_sandVideo.data());
-		put(_call.data());
 		put(_groupCall.data());
+
+		// Calls are on the left, the photo in the middle is never covered.
+		auto left = _back->isHidden()
+			? st::sandTopBarRight
+			: (_back->x() + _back->width());
+		const auto till = (width() - st::sandTopBarPhoto) / 2
+			- style::ConvertScale(4);
+		const auto putLeft = [&](not_null<Ui::IconButton*> button) {
+			if (button->isHidden()) {
+				return;
+			} else if (left + button->width() > till) {
+				button->hide();
+				return;
+			}
+			button->moveToLeft(left, otherButtonsTop);
+			left += st::sandTopBarStep;
+		};
+		putLeft(_call.data());
+		putLeft(_sandVideo.data());
 		updateMembersShowArea();
 		update();
 		return;
@@ -939,14 +960,17 @@ bool Element::sandHidesInfo() const {
 				? (g.left() - skip - textWidth)
 				: (g.left() + g.width() + skip);
 			if (timeLeft > 0 && timeLeft + textWidth < width()) {
+				const auto side = st::sandTimeFont->height / 2;
+				const auto pill = QRect(
+					hasRightLayout() ? (timeLeft - side) : timeLeft,
+					(g.top()
+						+ (g.height() - st::sandTimeFont->height * 3 / 2) / 2),
+					textWidth + st::sandTimeFont->height,
+					st::sandTimeFont->height * 3 / 2);
+				Ui::Sand::PaintPill(p, pill);
 				p.setFont(st::sandTimeFont);
 				p.setPen(Ui::Sand::Sub());
-				p.drawText(
-					timeLeft,
-					(g.top()
-						+ (g.height() - st::sandTimeFont->height) / 2
-						+ st::sandTimeFont->ascent),
-					text);
+				p.drawText(pill, Qt::AlignCenter, text);
 			}
 		}
 		if (const auto size = rightActionSize(); size || _summarize) {
