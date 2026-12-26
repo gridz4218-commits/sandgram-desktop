@@ -20,6 +20,10 @@ def apply(root, S, edit, names):
     badges(S, edit)
     figures(S, edit)
     fix_panels(root, S, edit)
+    profile_privacy(S, edit)
+    album_button(S, edit)
+    import brand
+    brand.desktop_icon(root, S, edit)
 
 
 def themes(root, S, edit, names):
@@ -375,3 +379,134 @@ def fix_panels(root, S, edit):
 		}
 	}
 	applyAccumulatedScroll();'''))
+
+
+def profile_privacy(S, edit):
+    # Independent of Telegram's spoiler option. No phone data is persisted.
+    with open(S('ui/effects/sand_privacy.h'), 'w', encoding='utf-8', newline='\n') as f:
+        f.write(r'''#pragma once
+
+#include <QtCore/QSettings>
+#include <rpl/variable.h>
+
+namespace Ui::Sand {
+
+inline rpl::variable<bool> &HideOwnPhone() {
+	static auto hidden = rpl::variable<bool>(
+		QSettings(QStringLiteral("woyd"), QStringLiteral("Sandgram"))
+			.value(QStringLiteral("hideOwnPhone"), false).toBool());
+	return hidden;
+}
+
+inline void SetHideOwnPhone(bool on) {
+	if (HideOwnPhone().current() == on) {
+		return;
+	}
+	QSettings(QStringLiteral("woyd"), QStringLiteral("Sandgram"))
+		.setValue(QStringLiteral("hideOwnPhone"), on);
+	HideOwnPhone() = on;
+}
+
+} // namespace Ui::Sand
+''')
+    include = '#include "ui/effects/sand_privacy.h"\n'
+    edit(S('settings/sections/settings_main.cpp'),
+        ('#include "ui/effects/sand.h"\n', '#include "ui/effects/sand.h"\n' + include),
+        ('void BuildSandgram(SectionBuilder &builder) {\n', '''void BuildSandgram(SectionBuilder &builder) {
+	builder.addSkip();
+	const auto hidePhone = builder.addButton({
+		.id = u"sandgram/hide-own-phone"_q,
+		.title = rpl::single(u"Скрыть мой номер телефона"_q),
+		.icon = { &st::menuIconLock },
+		.toggled = rpl::single(Ui::Sand::HideOwnPhone().current()),
+		.keywords = { u"phone"_q, u"номер"_q, u"телефон"_q, u"sandgram"_q },
+	});
+	if (hidePhone) {
+		hidePhone->toggledChanges() | rpl::on_next([](bool on) {
+			Ui::Sand::SetHideOwnPhone(on);
+		}, hidePhone->lifetime());
+	}
+	builder.addDividerText(rpl::single(
+		u"Скрывает номер в вашем профиле на этом устройстве. Видимость номера для других людей задаётся в настройках конфиденциальности Telegram."_q));
+'''),
+        ('	refreshPhoneGeometry(width());\n}', '''	_phone->setVisible(!_phoneText.isEmpty());
+	refreshPhoneGeometry(width());
+	refreshUsernameGeometry(width());
+}'''),
+        ('	const auto usernameTop = st::settingsUsernameTop;', '''	const auto usernameTop = _phoneText.isEmpty()
+		? st::settingsPhoneTop
+		: st::settingsUsernameTop;'''),
+        ('''			rpl::single(
+				Ui::FormatPhone(controller->session().user()->phone()))),''',
+         '''			Ui::Sand::HideOwnPhone().value() | rpl::map([=](bool hidden) {
+				return hidden ? u"••••••"_q : Ui::FormatPhone(controller->session().user()->phone());
+			})),'''))
+    edit(S('info/profile/info_profile_values.cpp'),
+        ('#include "info/profile/info_profile_values.h"\n',
+         '#include "info/profile/info_profile_values.h"\n' + include),
+        ('''rpl::producer<TextWithEntities> PhoneValue(not_null<UserData*> user) {
+	return rpl::merge(''', '''rpl::producer<TextWithEntities> PhoneValue(not_null<UserData*> user) {
+	return rpl::merge(
+		Ui::Sand::HideOwnPhone().changes() | rpl::to_empty,'''),
+        ('		return tr::marked(Ui::FormatPhone(user->phone()));',
+         '''		if (user->isSelf() && Ui::Sand::HideOwnPhone().current()) {
+			return TextWithEntities();
+		}
+		return tr::marked(Ui::FormatPhone(user->phone()));'''),
+        ('		if (phone.text.isEmpty() && username.isEmpty() && about.isEmpty()) {',
+         '''		if (user->isSelf() && Ui::Sand::HideOwnPhone().current()) {
+			return TextWithEntities();
+		} else if (phone.text.isEmpty() && username.isEmpty() && about.isEmpty()) {'''))
+
+
+def album_button(S, edit):
+    edit(S('info/stories/info_stories_inner_widget.h'),
+        ('	Ui::RpWidget *_albumsWrap = nullptr;',
+         '	rpl::variable<bool> _sandCanAddAlbum{ false };\n	Ui::RpWidget *_albumsWrap = nullptr;'))
+    path = S('info/stories/info_stories_inner_widget.cpp')
+    with open(path, encoding='utf-8') as f:
+        source = f.read()
+    start = source.index('	if (has) {\n		tabs.push_back({')
+    end = source.index('	if (!_albumsTabs) {', start)
+    first = source.index('			if (id == u"add"_q) {', end)
+    last = source.index('		}, _albumsTabs->lifetime());', first)
+    pinned = '''		if (has) {
+			_albumsTabs->setPinnedInterval(tabsCount - 1, tabsCount);
+		}
+'''
+    edit(path,
+        ('	_top->add(object_ptr<Ui::BoxContentDivider>(_top));\n	_albumsWrap = _top->add(object_ptr<Ui::RpWidget>(_top));',
+         '''	_sandCanAddAlbum = false;
+	const auto row = _top->add(object_ptr<Ui::SlideWrap<Ui::SettingsButton>>(
+		_top,
+		object_ptr<Ui::SettingsButton>(
+			_top,
+			tr::lng_stories_album_add(),
+			st::infoSharedMediaButton)));
+	const auto addAlbum = row->entity();
+	object_ptr<Profile::FloatingIcon>(
+		addAlbum,
+		st::infoIconMediaPhoto,
+		st::infoSharedMediaButtonIconPosition)->show();
+	addAlbum->addClickHandler([=] {
+		if (!_sandCanAddAlbum.current()) {
+			return;
+		}
+		_controller->uiShow()->show(Box(
+			NewAlbumBox, _controller, _peer, StoryId(),
+			[=](Data::StoryAlbum album) { albumAdded(album); }));
+	});
+	row->toggleOn(_sandCanAddAlbum.value());
+	row->finishAnimating();
+	_top->add(object_ptr<Ui::BoxContentDivider>(_top));
+	_albumsWrap = _top->add(object_ptr<Ui::RpWidget>(_top));'''),
+        ('	if (_albums.empty() && !has) {', '''	_sandCanAddAlbum = has;
+	if (_albums.empty()) {'''),
+        (source[start:end], ''),
+        (source[first:last], '''			_albumIdChanges.fire((id == u"all"_q) ? 0 : id.toInt());
+'''),
+        ('		const auto tabsCount = tabs.size();\n', ''),
+        (pinned, ''),
+        ('		const auto tabsCount = tabs.size();\n', ''),
+        (pinned, ''),
+        ('id == u"add"_q || id == u"all"_q', 'id == u"all"_q'))

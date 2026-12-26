@@ -123,6 +123,22 @@ def gray(value):
     y = round(.3 * r + .59 * g + .11 * b)
     return f'#{y:02x}{y:02x}{y:02x}{value[7:]}'
 
+def surfaces(colors):
+    # Match adjacent fills after aliases and per-theme overrides are resolved.
+    # Keep dividers between cards, unread badges and hover states distinct.
+    for source, targets in (
+        ('titleBg', 'titleBgActive titleButtonBg titleButtonBgActive titleButtonCloseBg titleButtonCloseBgActive boxDividerBg boxDividerFg topBarBg'),
+        ('windowBg', 'dialogsBg sideBarBg boxBg boxSearchBg lightButtonBg menuBg notificationBg'),
+        ('windowBgOver', 'lightButtonBgOver menuBgOver'),
+        ('windowBgRipple', 'lightButtonBgRipple menuBgRipple'),
+        ('historyComposeAreaBg', 'historyReplyBg historyPinnedBg historyComposeButtonBg'),
+    ):
+        for key in targets.split():
+            if key in colors and source in colors:
+                colors[key] = colors[source]
+    return colors
+
+
 def build(palette, night):
     clean = lambda text: re.sub(r'//.*', '', text)
     base = dict(re.findall(r'(?m)^\s*(\w+)\s*:\s*([^;|]+)', clean(palette)))
@@ -142,7 +158,7 @@ def build(palette, night):
         while not result[name].startswith('#'):
             name = result[name]
         return result[name]
-    return {name: resolve(name) for name in result}
+    return surfaces({name: resolve(name) for name in result})
 
 # Over photos and videos nothing changes with the theme.
 KEEP = re.compile(r'(mediaview|imageBg|shadow|Shadow|msgDateImg|msgService|youtube|songCover|roundImage|historyFileThumb|historyVideo|photoCropFade|call(?!ArrowFg|ArrowMissed)|groupCall|toast|importantTooltip|tooltip|spellUnderline|layerBg|titleButtonClose\w*Over|transparent|premium|settingsIcon|radialFg|radialBg|historyFileRadial|introCoverPlane|storie|botKbInline)')
@@ -181,7 +197,7 @@ def variants(black):
         elif word in light:
             light[word] = color
     return {
-        'day-blue': light,
+        'day-blue': surfaces(light),
         'night': make(lambda v: [v + (255 - v) * .105, v + (255 - v) * .105, v + (255 - v) * .118]),
         'night-green': make(lambda v: [v * .955 + 22, v * .90 + 17, v * .81 + 11]),
     }
