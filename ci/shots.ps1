@@ -63,7 +63,7 @@ if (-not $p.HasExited) { Stop-Process $p; $p.WaitForExit() }
 New-NetFirewallRule -DisplayName sgdemo -Direction Outbound -Program (Resolve-Path $Exe).Path -Action Block | Out-Null
 $env:SANDGRAM_DEMO = '1'
 New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\sgdemo" | Out-Null
-$chats = Start-Process $ff -NoNewWindow -PassThru -ArgumentList '-y', '-loglevel', 'error', '-f', 'gdigrab', '-framerate', '30', '-draw_mouse', '1', '-offset_x', '8', '-offset_y', '2', '-video_size', '984x690', '-i', 'desktop', '-t', '75', '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '14', '-pix_fmt', 'yuv420p', (Join-Path $Out 'chats.mp4')
+$chats = Start-Process $ff -NoNewWindow -PassThru -ArgumentList '-y', '-loglevel', 'error', '-f', 'gdigrab', '-framerate', '30', '-draw_mouse', '1', '-offset_x', '8', '-offset_y', '2', '-video_size', '984x690', '-i', 'desktop', '-t', '80', '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '14', '-pix_fmt', 'yuv420p', (Join-Path $Out 'chats.mp4')
 $p = Start-Process $Exe -ArgumentList '-workdir', "$env:RUNNER_TEMP\sgdemo\" -PassThru
 foreach ($i in 1..40) { Start-Sleep 1; $p.Refresh(); if ($p.HasExited) { "demo exited with code $($p.ExitCode)"; break }; if ($p.MainWindowHandle -ne 0) { break } }
 if (-not $p.HasExited) {
@@ -79,7 +79,7 @@ if (-not $p.HasExited) {
   foreach ($c in 'sandgram'.ToCharArray()) { [System.Windows.Forms.SendKeys]::SendWait([string]$c); Start-Sleep -Milliseconds 110 }
   Shot 'typing'
   [System.Windows.Forms.SendKeys]::SendWait('{ENTER}'); Start-Sleep -Milliseconds 500; Shot 'sent'
-  Start-Sleep 2; Tap 220 224; Start-Sleep 3; Shot 'chat_mark'
+  Start-Sleep 6; Shot 'sent_later'; Tap 220 224; Start-Sleep 3; Shot 'chat_mark'
   Tap 39 158; Start-Sleep -Milliseconds 80; Shot 'folder_change'; Start-Sleep 2; Shot 'folder'
   Tap 39 58; Start-Sleep 1
   # The profile: the photo falls into sand and opens over the header.
