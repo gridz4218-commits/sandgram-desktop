@@ -984,16 +984,22 @@ bool Element::sandHidesInfo() const {
 					const auto time = QLocale().toString(
 						view->dateTime().time(),
 						QLocale::ShortFormat);
+					const auto text = name + ' ' + time;
+					const auto area = QRect(
+						0,
+						dateY + st::msgServiceMargin.top(),
+						_contentWidth,
+						dateHeight);
+					auto pill = QRect(
+						0,
+						0,
+						st::sandTimeFont->width(text) + st::sandTimeFont->height,
+						st::sandTimeFont->height * 3 / 2);
+					pill.moveCenter(area.center());
+					Ui::Sand::PaintPill(p, pill);
 					p.setFont(st::sandTimeFont);
 					p.setPen(Ui::Sand::Sub());
-					p.drawText(
-						QRect(
-							0,
-							dateY + st::msgServiceMargin.top(),
-							_contentWidth,
-							dateHeight),
-						Qt::AlignCenter,
-						name + ' ' + time);
+					p.drawText(area, Qt::AlignCenter, text);
 				} else if (const auto date = view->Get<HistoryView::DateBadge>()) {
 					date->paint(p, context.st, dateY, _contentWidth, _isChatWide);
 '''),
