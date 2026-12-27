@@ -23,6 +23,7 @@ License: GPL-3.0-or-later with OpenSSL exception, same as Telegram Desktop.
 #include <QtCore/QPointer>
 #include <QtCore/QRandomGenerator>
 #include <QtCore/QSettings>
+#include <QtCore/QThread>
 #include <QtCore/QTimer>
 #include <QtGui/QImage>
 #include <QtGui/QKeyEvent>
@@ -78,11 +79,24 @@ struct Grain {
 }
 
 bool &WeakState() {
+	// Until it is chosen, a processor with up to four threads is weak.
 	static auto Value = QSettings(
 		QStringLiteral("woyd"),
 		QStringLiteral("Sandgram")
-	).value(QStringLiteral("weak"), false).toBool();
+	).value(
+		QStringLiteral("weak"),
+		(QThread::idealThreadCount() <= 4)).toBool();
 	return Value;
+}
+
+// The picture takes too long again and again, so there will be less sand.
+void Spent(qint64 milliseconds) {
+	static auto Slow = 0;
+	Slow = (milliseconds > 14) ? (Slow + 1) : std::max(Slow - 1, 0);
+	if (Slow > 12) {
+		Slow = 0;
+		WeakState() = true;
+	}
 }
 
 [[nodiscard]] int Frame() {
@@ -647,8 +661,8 @@ Air::Air(QWidget *parent) : QWidget(parent) {
 	setGeometry(parent->rect());
 	parent->installEventFilter(this);
 	_clock.start();
-	_timer.setTimerType(Qt::PreciseTimer);
-	_timer.setInterval(Frame());
+	// Everything below the snow is painted with it, so thirty frames.
+	_timer.setInterval(WeakState() ? 50 : 33);
 	_timer.callOnTimeout(this, [this] { step(); });
 	_timer.start();
 	show();
@@ -715,11 +729,11 @@ void Air::step() {
 	const auto passed = std::min(real, 120) / 1000.;
 	_last = now;
 
-	// Sixty frames, and thirty only where the computer can not do more.
-	if (_timer.interval() < 30) {
-		_late = std::clamp(_late + ((real > 30) ? 1 : -1), 0, 240);
-		if (_late == 240) {
-			_timer.setInterval(33);
+	// Less frames where the computer can not do more.
+	if (_timer.interval() < 50) {
+		_late = std::clamp(_late + ((real > 50) ? 1 : -1), 0, 90);
+		if (_late == 90) {
+			_timer.setInterval(66);
 		}
 	}
 	if (!window()->isActiveWindow() || !isVisible()) {
@@ -1240,12 +1254,27 @@ void PaintLamps(QPainter &p, QWidget *widget, QSize fill) {
 	const auto scale = std::min(w * 0.52, h * 0.48);
 	const auto time = Clock() / 1000.;
 	auto region = QRegion();
-	auto gradient = QRadialGradient(QPointF(), 1.);
-	gradient.setColorAt(0., WithAlpha(Fg(), 0.9));
-	gradient.setColorAt(0.22, WithAlpha(Fg(), 0.5));
-	gradient.setColorAt(1., WithAlpha(Fg(), 0.));
+	static auto Glow = QImage();
+	static auto GlowColor = QColor();
+	const auto size = scale * 0.036;
+	const auto side = int(std::ceil(2. * size * widget->devicePixelRatioF()));
+	if (side <= 0) {
+		return;
+	} else if (Glow.width() != side || GlowColor != Fg()) {
+		GlowColor = Fg();
+		Glow = QImage(side, side, QImage::Format_ARGB32_Premultiplied);
+		Glow.fill(Qt::transparent);
+		auto gradient = QRadialGradient(
+			QPointF(side / 2., side / 2.),
+			side / 2.);
+		gradient.setColorAt(0., WithAlpha(Fg(), 0.9));
+		gradient.setColorAt(0.22, WithAlpha(Fg(), 0.5));
+		gradient.setColorAt(1., WithAlpha(Fg(), 0.));
+		auto q = QPainter(&Glow);
+		q.fillRect(Glow.rect(), gradient);
+	}
 	p.save();
-	p.setPen(Qt::NoPen);
+	p.setRenderHint(QPainter::SmoothPixmapTransform);
 	for (auto i = 0; i != kLamps; ++i) {
 		const auto t = 0.08 + 0.92 * i / double(kLamps - 1);
 		const auto a = t * kTwoPi * 4.6;
@@ -1260,16 +1289,12 @@ void PaintLamps(QPainter &p, QWidget *widget, QSize fill) {
 			w / 2. + std::cos(a) * q * depth * scale,
 			h * 0.47 + (y * 0.985 + z * 0.169) * depth * scale);
 		const auto light = 0.5 + 0.5 * std::sin(time * 2.1 + i * 2.4);
-		const auto size = scale * 0.036;
-		p.save();
-		p.translate(center);
-		p.scale(size, size);
-		p.setOpacity(light * light * 0.75);
-		p.fillRect(QRectF(-1., -1., 2., 2.), gradient);
-		p.restore();
-		region += QRectF(
+		const auto place = QRectF(
 			center - QPointF(size, size),
-			QSizeF(size, size) * 2.).toAlignedRect();
+			QSizeF(size, size) * 2.);
+		p.setOpacity(light * light * 0.75);
+		p.drawImage(place, Glow);
+		region += place.toAlignedRect();
 	}
 	p.restore();
 	static auto Waiting = std::vector<QPointer<QWidget>>();
@@ -1277,7 +1302,7 @@ void PaintLamps(QPainter &p, QWidget *widget, QSize fill) {
 		return;
 	}
 	Waiting.push_back(widget);
-	QTimer::singleShot(WeakState() ? 200 : 70, widget, [=] {
+	QTimer::singleShot(WeakState() ? 400 : 160, widget, [=] {
 		Waiting.erase(
 			std::remove_if(begin(Waiting), end(Waiting), [&](const auto &w) {
 				return !w || (w == widget);
@@ -1344,8 +1369,10 @@ void PaintBackground(
 		|| scene.dirty
 		|| scene.size != fill
 		|| scene.cache.devicePixelRatio() != ratio) {
+		const auto started = Clock();
 		Render(scene, fill, ratio);
 		Tint(scene.cache);
+		Spent(Clock() - started);
 		scene.dirty = moving;
 		if (moving) {
 			// Weak computers get less frames instead of a lag.
@@ -1641,11 +1668,11 @@ int &ForcedFormState() {
 
 bool &InteractiveSandState() {
 	static bool loaded = false;
-	static bool value = true;
+	static bool value = false;
 	if (!loaded) {
 		loaded = true;
 		value = QSettings(QStringLiteral("woyd"), QStringLiteral("Sandgram"))
-			.value(QStringLiteral("interactiveSand"), true)
+			.value(QStringLiteral("interactiveSand"), false)
 			.toBool();
 	}
 	return value;
@@ -2459,17 +2486,58 @@ void PaintAround(
 		double fall) {
 	const auto ratio = widget->devicePixelRatioF();
 	const auto side = int(std::ceil(rect.width() * ratio));
-	const auto live = Enabled() && widget->isActiveWindow();
-	constexpr auto kMaxStep = qint64(60);
-	static auto Shown = qint64(0);
-	static auto Last = qint64(0);
 	const auto now = Clock();
+	const auto since = widget->property("sandSince");
+	if (!since.isValid()) {
+		widget->setProperty("sandSince", now);
+	}
+	// It flies for some seconds, slows down and then it is only a picture:
+	// a header that is always painted again loads the whole computer.
+	const auto flown = since.isValid() ? (now - since.toLongLong()) : 0;
+	const auto length = (mode >= kProfileFigure) ? 20000 : 6000;
+	const auto calm = std::clamp((length - flown) / 1800., 0., 1.);
+	const auto live = (calm > 0.) && Enabled() && widget->isActiveWindow();
+	constexpr auto kMaxStep = qint64(60);
+	static auto Shown = 0.;
+	static auto Last = qint64(0);
 	if (live) {
 		// The sand stops together with the window and goes on from there.
-		Shown += std::min(now - Last, kMaxStep);
+		Shown += std::min(now - Last, kMaxStep) * calm;
 	}
 	Last = now;
-	const auto time = Shown / 1000.f;
+	const auto time = float(Shown / 1000.);
+
+	struct Still {
+		QImage frame;
+		QRect circle;
+		QColor from, to;
+		int mode = -1;
+		double opacity = 0.;
+		double fall = 0.;
+	};
+	static auto Stills = std::map<QWidget*, Still>();
+	const auto paint = [&](const QImage &image) {
+		p.save();
+		p.setCompositionMode((Bg().lightness() < 128)
+			? QPainter::CompositionMode_Lighten
+			: QPainter::CompositionMode_Darken);
+		p.drawImage(rect, image);
+		p.restore();
+	};
+	if (!live) {
+		const auto i = Stills.find(widget);
+		if (i != end(Stills)
+			&& i->second.circle == circle
+			&& i->second.frame.width() == side
+			&& i->second.from == Bg()
+			&& i->second.to == Fg()
+			&& i->second.mode == mode
+			&& i->second.opacity == opacity
+			&& i->second.fall == fall) {
+			paint(i->second.frame);
+			return;
+		}
+	}
 
 	auto frame = QImage(side, side, QImage::Format_RGB32);
 	frame.fill(Qt::black);
@@ -2538,12 +2606,21 @@ void PaintAround(
 		}
 	}
 	Tint(frame);
-	p.save();
-	p.setCompositionMode((Bg().lightness() < 128)
-		? QPainter::CompositionMode_Lighten
-		: QPainter::CompositionMode_Darken);
-	p.drawImage(rect, frame);
-	p.restore();
+	paint(frame);
+	if (!live) {
+		if (Stills.size() > 4) {
+			Stills.clear();
+		}
+		Stills[widget] = Still{
+			frame,
+			circle,
+			Bg(),
+			Fg(),
+			mode,
+			opacity,
+			fall,
+		};
+	}
 	if (live && !widget->property("sandOrbit").toBool()) {
 		widget->setProperty("sandOrbit", true);
 		QTimer::singleShot(2 * Frame(), widget, [=] {
@@ -2567,6 +2644,10 @@ void PaintOrbit(QPainter &p, QWidget *widget, QRect circle, double opacity) {
 		ProfileSand(),
 		opacity,
 		0.);
+}
+
+void WakeRing(QWidget *widget) {
+	widget->setProperty("sandSince", Clock());
 }
 
 void PaintRing(QPainter &p, QWidget *widget, QRect circle, double fall) {

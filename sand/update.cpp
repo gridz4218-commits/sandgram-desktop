@@ -9,6 +9,7 @@ License: GPL-3.0-or-later with OpenSSL exception, same as Telegram Desktop.
 #include "settings.h"
 #include "ui/effects/sand.h"
 
+#include <QtCore/QDateTime>
 #include <QtCore/QCryptographicHash>
 #include <QtCore/QDir>
 #include <QtCore/QDirIterator>
@@ -28,13 +29,13 @@ namespace {
 
 using Ui::Sand::Word;
 
-constexpr auto kLatest = "https://api.github.com/repos/"
-	"sandgram-official/sandgram-desktop/releases/latest";
-constexpr auto kReleases = "https://api.github.com/repos/"
-	"sandgram-official/sandgram-desktop/releases?per_page=50";
-constexpr auto kFiles = "https://github.com/"
-	"sandgram-official/sandgram-desktop/releases/download/";
+// The number of the project stays the same when the account is renamed.
+constexpr auto kLatest = "https://api.github.com/repositories/"
+	"1510562973/releases/latest";
+constexpr auto kReleases = "https://api.github.com/repositories/"
+	"1510562973/releases?per_page=50";
 constexpr auto kFirstCheck = 20 * 1000;
+constexpr auto kRetry = 5 * 60 * 1000;
 constexpr auto kNextCheck = 6 * 60 * 60 * 1000;
 constexpr auto kMaxArchive = 400 * 1024 * 1024;
 constexpr auto kMaxProgram = 900 * 1024 * 1024;
@@ -81,6 +82,17 @@ void Set(State state, int percent = 0) {
 	Variable() = now;
 }
 
+// The answer comes from the project itself, so any its name is good here.
+[[nodiscard]] bool GoodLink(const QString &link) {
+	const auto url = QUrl(link);
+	const auto parts = url.path().split('/', Qt::SkipEmptyParts);
+	return (url.scheme() == u"https"_q)
+		&& (url.host() == u"github.com"_q)
+		&& (parts.size() == 6)
+		&& (parts[2] == u"releases"_q)
+		&& (parts[3] == u"download"_q);
+}
+
 [[nodiscard]] QString OldProgram() {
 	return cExeDir() + u"Sandgram.old.exe"_q;
 }
@@ -100,9 +112,23 @@ void Check(bool quiet) {
 	const auto reply = Network()->get(request);
 	QObject::connect(reply, &QNetworkReply::finished, reply, [=] {
 		reply->deleteLater();
+		const auto state = Variable().current().state;
+		if (quiet && (state == State::Loading || state == State::Ready)) {
+			// It was asked before the press, now it would only be in the way.
+			return;
+		}
 		const auto fail = [&] {
 			if (!quiet) {
 				Set(State::Failed);
+			} else {
+				// There was no network yet, the next try is soon.
+				static auto Tries = 0;
+				if (++Tries <= 6) {
+					QTimer::singleShot(
+						kRetry,
+						QCoreApplication::instance(),
+						[] { Check(true); });
+				}
 			}
 		};
 		if (reply->error() != QNetworkReply::NoError) {
@@ -144,7 +170,7 @@ void Check(bool quiet) {
 			const auto hash = asset.value(u"digest"_q).toString();
 			if (name.startsWith(u"Sandgram-Windows-"_q)
 				&& name.endsWith(u".zip"_q)
-				&& link.startsWith(QString::fromLatin1(kFiles))
+				&& GoodLink(link)
 				&& hash.startsWith(u"sha256:"_q)) {
 				Archive() = {
 					.link = link,
@@ -205,7 +231,10 @@ void Load() {
 		return;
 	}
 	Set(State::Loading);
-	const auto reply = Network()->get(Request(found.link));
+	auto request = Request(found.link);
+	// Without a single byte for so long the network is gone.
+	request.setTransferTimeout(45 * 1000);
+	const auto reply = Network()->get(request);
 	QObject::connect(reply, &QNetworkReply::downloadProgress, reply, [=](
 			qint64 ready,
 			qint64 total) {
@@ -300,6 +329,9 @@ void Downloads(Fn<void(std::vector<Release>)> done) {
 				const auto release = value.toObject();
 				auto entry = Release{
 					.version = release.value(u"tag_name"_q).toString(),
+					.date = TimeId(QDateTime::fromString(
+						release.value(u"published_at"_q).toString(),
+						Qt::ISODate).toSecsSinceEpoch()),
 				};
 				for (const auto &item : release.value(
 						u"assets"_q).toArray()) {
@@ -334,6 +366,7 @@ void Start() {
 		const auto state = Current().state;
 		if (state == State::Idle
 			|| state == State::Latest
+			|| state == State::Found
 			|| state == State::Failed) {
 			Check(true);
 		}

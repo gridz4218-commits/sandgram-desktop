@@ -4,11 +4,13 @@ License: GPL-3.0-or-later with OpenSSL exception, same as Telegram Desktop.
 */
 #pragma once
 
+#include "base/basic_types.h"
+
 #include <rpl/producer.h>
 
 namespace SandUpdate {
 
-inline constexpr auto kVersion = "0.11";
+inline constexpr auto kVersion = "0.12";
 
 enum class State {
 	Idle,
@@ -43,6 +45,7 @@ void SetTester(bool tester);
 struct Release {
 	QString version;
 	int count = 0;
+	TimeId date = 0;
 };
 // How many times every version was downloaded, empty when it failed.
 void Downloads(Fn<void(std::vector<Release>)> done);

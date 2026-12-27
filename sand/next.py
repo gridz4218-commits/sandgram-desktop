@@ -208,7 +208,7 @@ void ListWidget::paintForumThreadBars(
     edit(path, ('	int _sandBadge = 0;\n', '	int _sandBadge = 0;\n	Ui::Animations::Simple _sandShown;\n	Ui::Animations::Simple _sandLeft;\n	std::optional<bool> _sandOnline;\n	QRect _sandCapsule;\n'))
     path = S('history/view/history_view_top_bar_widget.cpp')
     edit(path,
-        ('	_sandUserpic = {};\n	_sandBadge = 0;\n', '	_sandUserpic = {};\n	_sandBadge = 0;\n	_sandOnline = std::nullopt;\n	_sandLeft.stop();\n	_sandShown.stop();\n	_sandShown.start([=] { update(); }, 0., 1., 260, anim::easeOutCubic);\n'),
+        ('	_sandUserpic = {};\n	_sandBadge = 0;\n', '	_sandUserpic = {};\n	_sandBadge = 0;\n	_sandOnline = std::nullopt;\n	_sandLeft.stop();\n	_sandShown.stop();\n	Ui::Sand::WakeRing(this);\n	_sandShown.start([=] { update(); }, 0., 1., 260, anim::easeOutCubic);\n'),
         ('	const auto photoPeer = namePeer ? namePeer : peer;\n', '	const auto photoPeer = namePeer ? namePeer : peer;\n	const auto shown = _sandShown.value(1.);\n	p.setOpacity(0.15 + 0.85 * shown);\n	const auto opaque = gsl::finally([&] { p.setOpacity(1.); });\n'))
 
 
@@ -1210,7 +1210,7 @@ void BuildSandgram(SectionBuilder &builder) {
 		}, lines->lifetime());
 	}
 	builder.addSkip();
-	builder.addDividerText(rpl::single(Ui::Sand::Word("Sandgram 0.11 by woyd", "Sandgram 0.11, автор woyd")));
+	builder.addDividerText(rpl::single(Ui::Sand::Word("Sandgram 0.12 by woyd", "Sandgram 0.12, автор woyd")));
 }
 
 """

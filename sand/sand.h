@@ -175,6 +175,8 @@ void PaintOrbit(QPainter &p, QWidget *widget, QRect circle, double opacity);
 
 // The ring in the header of a chat, fall is 0..1 when the person left.
 void PaintRing(QPainter &p, QWidget *widget, QRect circle, double fall);
+// The sand calms down in some seconds, this makes it fly again.
+void WakeRing(QWidget *widget);
 void PaintCrumble(
 	QPainter &p,
 	const QImage &photo,

@@ -11,6 +11,7 @@ License: GPL-3.0-or-later with OpenSSL exception, same as Telegram Desktop.
 #include "data/data_folder.h"
 #include "data/data_peer_id.h"
 #include "data/data_session.h"
+#include "ui/effects/sand_badges.h"
 #include "data/data_user.h"
 #include "history/history.h"
 #include "history/history_item.h"
@@ -118,6 +119,35 @@ struct Chat {
 		MTPlong(), // bot_verification_icon
 		MTPlong(), // send_paid_messages_stars
 		MTPlong()); // linked_community_id
+}
+
+[[nodiscard]] MTPChat Channel(uint64 id, const QString &name) {
+	using Flag = MTPDchannel::Flag;
+	return MTP_channel(
+		MTP_flags(Flag::f_broadcast | Flag::f_access_hash),
+		MTP_long(id),
+		MTP_long(1), // access_hash
+		MTP_string(name),
+		MTPstring(), // username
+		MTP_chatPhotoEmpty(),
+		MTP_int(base::unixtime::now()),
+		MTPVector<MTPRestrictionReason>(),
+		MTPChatAdminRights(),
+		MTPChatBannedRights(),
+		MTPChatBannedRights(),
+		MTPint(), // participants_count
+		MTPVector<MTPUsername>(),
+		MTPRecentStory(),
+		MTPPeerColor(), // color
+		MTPPeerColor(), // profile_color
+		MTPEmojiStatus(),
+		MTPint(), // level
+		MTPint(), // subscription_until_date
+		MTPlong(), // bot_verification_icon
+		MTPlong(), // send_paid_messages_stars
+		MTPlong(), // linked_monoforum_id
+		MTPlong(), // linked_community_id
+		MTPint()); // pinned_msg_id
 }
 
 [[nodiscard]] QByteArray Cover() {
@@ -250,6 +280,7 @@ void Fill(not_null<Main::Session*> session, uint64 self) {
 	auto id = 1;
 	auto dialogs = QVector<MTPDialog>();
 	auto songs = std::vector<not_null<HistoryItem*>>();
+	data.processChat(Channel(2001, u"Новости Sandgram"_q));
 	for (const auto &chat : Chats()) {
 		data.processUser(User(chat.id, chat.name, false, chat.online));
 		auto older = QVector<MTPMessage>();
@@ -358,6 +389,9 @@ void StartDemo() {
 				Window::Theme::KeepApplied();
 			}
 			controller->showPeerHistory(peerFromUser(UserId(1001)));
+			if (!qEnvironmentVariableIsEmpty("SANDGRAM_DESK")) {
+				SandBadges::ShowPanel(controller);
+			}
 		}
 	});
 }

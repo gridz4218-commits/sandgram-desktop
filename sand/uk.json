@@ -43,14 +43,6 @@
     "Спробувати ще",
     ""
   ],
-  "All badges": [
-    "Усі значки",
-    ""
-  ],
-  "Another badge: link to a pack and Enter": [
-    "Інший значок — вставте посилання на набір і натисніть Enter",
-    ""
-  ],
   "Around the photo": [
     "Навколо фото",
     ""
@@ -83,10 +75,6 @@
     "Чорна діра",
     ""
   ],
-  "Bug reports": [
-    "Звіти про помилки",
-    ""
-  ],
   "Calls": [
     "Дзвінки",
     "lng_menu_calls"
@@ -94,10 +82,6 @@
   "Caption": [
     "Підпис",
     "lng_photo_caption"
-  ],
-  "Change the badge": [
-    "Змінити значок",
-    ""
   ],
   "Chat list": [
     "Список чатів",
@@ -155,20 +139,12 @@
     "Готово, тепер значки бачать усі",
     ""
   ],
-  "Downloads": [
-    "Завантаження",
-    "lng_downloads_section"
-  ],
   "Eclipse": [
     "Затемнення",
     ""
   ],
   "Everyone who has Sandgram sees it once, within 15 minutes.": [
     "Кожен користувач Sandgram побачить це один раз протягом 15 хвилин.",
-    ""
-  ],
-  "Everyone with Sandgram": [
-    "Усі користувачі Sandgram",
     ""
   ],
   "Everything else": [
@@ -211,10 +187,6 @@
     "Назавжди",
     "lng_star_ref_duration_forever"
   ],
-  "Forever or for a time": [
-    "Назавжди або на певний час",
-    ""
-  ],
   "From": [
     "Від",
     "lng_credits_box_history_entry_peer_in"
@@ -229,10 +201,6 @@
   ],
   "Galaxy": [
     "Галактика",
-    ""
-  ],
-  "Get a version earlier": [
-    "Отримати версію раніше",
     ""
   ],
   "GitHub does not answer": [
@@ -255,10 +223,6 @@
     "Графітова",
     ""
   ],
-  "Helpers": [
-    "Помічники",
-    ""
-  ],
   "Hidden. Ctrl + Shift + H to come back": [
     "Приховано. Натисніть Ctrl + Shift + H, щоб повернутися",
     ""
@@ -277,10 +241,6 @@
   ],
   "ID": [
     "ID",
-    ""
-  ],
-  "ID or @username": [
-    "ID або @username",
     ""
   ],
   "Interface size": [
@@ -319,10 +279,6 @@
     "Повідомлення для всіх",
     ""
   ],
-  "Messages with #sandgrambug": [
-    "Повідомлення з #sandgrambug",
-    ""
-  ],
   "Month": [
     "Місяць",
     "lng_date_input_month"
@@ -333,10 +289,6 @@
   ],
   "My profile": [
     "Мій профіль",
-    ""
-  ],
-  "Name, ID or caption": [
-    "Ім’я, ID або підпис",
     ""
   ],
   "New channel": [
@@ -383,14 +335,6 @@
     "Сповіщення",
     "lng_settings_section_notify"
   ],
-  "Of every version": [
-    "Кожної версії",
-    ""
-  ],
-  "Only you see the badges now. One press makes a public channel for them, and everyone with Sandgram sees them.": [
-    "Зараз значки бачите лише ви. Одне натискання створить публічний канал, і їх побачать усі користувачі Sandgram.",
-    ""
-  ],
   "Own": [
     "Власна",
     ""
@@ -425,10 +369,6 @@
   ],
   "Player": [
     "Програвач",
-    ""
-  ],
-  "Press \"Show to everyone\" first": [
-    "Спершу натисніть «Показати всім»",
     ""
   ],
   "Press the plus on a track and it will be here.": [
@@ -479,8 +419,8 @@
     "Пісок із кнопок",
     ""
   ],
-  "Sandgram 0.11 by woyd": [
-    "Sandgram 0.11 від woyd",
+  "Sandgram 0.12 by woyd": [
+    "Sandgram 0.12 від woyd",
     ""
   ],
   "Sandgram badge": [
@@ -509,10 +449,6 @@
   ],
   "Saved here. The others will see it when the channel is ready.": [
     "Збережено локально. Інші побачать це, коли канал буде готовий.",
-    ""
-  ],
-  "Search, change, take": [
-    "Знайти, змінити, зняти",
     ""
   ],
   "Send": [
@@ -571,10 +507,6 @@
     "Telegram відхилив запит: ",
     ""
   ],
-  "Testers": [
-    "Тестувальники",
-    ""
-  ],
   "Text": [
     "Текст",
     "lng_notification_show_text"
@@ -605,10 +537,6 @@
   ],
   "There is only one account here": [
     "Додано лише один обліковий запис",
-    ""
-  ],
-  "They get versions marked as a pre-release on GitHub.": [
-    "Вони отримують версії з позначкою pre-release на GitHub.",
     ""
   ],
   "Three lines": [
@@ -679,14 +607,6 @@
     "Біла",
     ""
   ],
-  "Who is it?": [
-    "Кому надати?",
-    ""
-  ],
-  "Who, whom and when": [
-    "Хто, кому й коли",
-    ""
-  ],
   "Winter": [
     "Зимовий режим",
     ""
@@ -709,10 +629,6 @@
   ],
   "ended": [
     "термін минув",
-    ""
-  ],
-  "no caption": [
-    "без підпису",
     ""
   ],
   "no username": [
@@ -973,6 +889,118 @@
   ],
   "Hide": [
     "Сховати",
+    ""
+  ],
+  "Name, @username, link or ID": [
+    "Ім’я, @ім’я, посилання або ID",
+    ""
+  ],
+  "Link to an emoji pack": [
+    "Посилання на набір емодзі",
+    ""
+  ],
+  "Text for everyone": [
+    "Текст для всіх",
+    ""
+  ],
+  "Main": [
+    "Головна",
+    ""
+  ],
+  "Badges": [
+    "Галочки",
+    ""
+  ],
+  "Bugs": [
+    "Помилки",
+    ""
+  ],
+  "Versions": [
+    "Версії",
+    ""
+  ],
+  "Team": [
+    "Команда",
+    ""
+  ],
+  "Everyone sees the badges": [
+    "Галочки бачать усі",
+    ""
+  ],
+  "Only you see the badges": [
+    "Бачите лише ви",
+    ""
+  ],
+  "with a badge": [
+    "з галочкою",
+    ""
+  ],
+  "new bugs": [
+    "нові помилки",
+    ""
+  ],
+  "last version": [
+    "остання версія",
+    ""
+  ],
+  "testers": [
+    "тестувальники",
+    ""
+  ],
+  "Latest": [
+    "Останнє",
+    ""
+  ],
+  "Write to everyone": [
+    "Написати всім",
+    ""
+  ],
+  "Release a version": [
+    "Випустити версію",
+    ""
+  ],
+  "Downloads by versions": [
+    "Завантаження за версіями",
+    ""
+  ],
+  "forever": [
+    "назавжди",
+    ""
+  ],
+  "Channel": [
+    "Канал",
+    ""
+  ],
+  "Choose somebody on the left or find a person or a channel.": [
+    "Виберіть ліворуч або знайдіть людину чи канал: ім’я, @ім’я, посилання, ID.",
+    ""
+  ],
+  "Paste a link to an emoji pack and press Enter.": [
+    "Вставте посилання на набір емодзі й натисніть Enter.",
+    ""
+  ],
+  "Really send it to everyone?": [
+    "Справді надіслати всім?",
+    ""
+  ],
+  "No bugs. Here are the messages with #sandgrambug.": [
+    "Помилок немає. Сюди надходять повідомлення з #sandgrambug.",
+    ""
+  ],
+  "Close the bug": [
+    "Закрити",
+    ""
+  ],
+  "yours": [
+    "у вас",
+    ""
+  ],
+  "Testers get a version earlier than the others.": [
+    "Тестувальники отримують версію раніше за всіх.",
+    ""
+  ],
+  "Remove": [
+    "Прибрати",
     ""
   ]
 }

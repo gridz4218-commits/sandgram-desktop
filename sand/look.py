@@ -604,6 +604,7 @@ void TopBarWidget::paintSandBar(QPainter &p) {
 		if (first) {
 			_sandLeft.stop();
 		} else {
+			Ui::Sand::WakeRing(this);
 			_sandLeft.start(
 				[=] { update(); },
 				online ? 1. : 0.,

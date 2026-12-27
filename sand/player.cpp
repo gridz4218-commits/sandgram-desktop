@@ -929,7 +929,7 @@ Panel::Panel(
 	refreshCurrent();
 	refreshTracks();
 	_timer.setCallback([=] { tick(); });
-	_timer.callEach(Ui::Sand::Weak() ? 200 : 50);
+	_timer.callEach(Ui::Sand::Weak() ? 250 : 100);
 	show();
 	raise();
 	setFocus();
@@ -2050,7 +2050,7 @@ Section::Section(
 	music.loadIds();
 	music.loadMore(session->userPeerId());
 	refresh();
-	_timer.callEach(Ui::Sand::Weak() ? 200 : 50);
+	_timer.callEach(Ui::Sand::Weak() ? 250 : 100);
 }
 
 void Section::place(int bottomSkip) {

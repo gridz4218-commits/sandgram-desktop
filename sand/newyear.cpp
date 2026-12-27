@@ -203,7 +203,7 @@ public:
 				update(_region);
 			}
 		});
-		_timer.start(Ui::Sand::Weak() ? 260 : 110);
+		_timer.start(Ui::Sand::Weak() ? 400 : 160);
 		place();
 		setVisible(On(Thing::Garland));
 	}
@@ -236,18 +236,39 @@ protected:
 			result.setAlphaF(alpha);
 			return result;
 		};
+		// One picture of the light for all the lamps.
+		const auto radius = unit * 7.;
+		const auto ratio = devicePixelRatioF();
+		const auto side = int(std::ceil(radius * 2. * ratio));
+		if (_glow.width() != side || _glowColor != fg) {
+			_glowColor = fg;
+			_glow = QImage(side, side, QImage::Format_ARGB32_Premultiplied);
+			_glow.fill(Qt::transparent);
+			auto q = QPainter(&_glow);
+			auto glow = QRadialGradient(
+				QPointF(side / 2., side / 2.),
+				side / 2.);
+			glow.setColorAt(0., color(0.5));
+			glow.setColorAt(1., color(0.));
+			q.fillRect(_glow.rect(), glow);
+		}
+		p.setRenderHint(QPainter::SmoothPixmapTransform);
+		const auto clip = QRectF(p.clipBoundingRect());
 		for (auto i = 0; i != int(_lamps.size()); ++i) {
 			// Three waves, every third lamp is brighter.
 			const auto wave = 0.5
 				+ 0.5 * std::sin(time * 2.2 - (i % 3) * kTwoPi / 3.);
 			const auto light = 0.18 + 0.82 * wave * wave;
 			const auto center = _lamps[i];
-			const auto radius = unit * 7.;
-			auto glow = QRadialGradient(center, radius);
-			glow.setColorAt(0., color(0.5 * light));
-			glow.setColorAt(1., color(0.));
-			p.setBrush(glow);
-			p.drawEllipse(center, radius, radius);
+			const auto place = QRectF(
+				center - QPointF(radius, radius),
+				QSizeF(radius, radius) * 2.);
+			if (!clip.isEmpty() && !clip.intersects(place)) {
+				continue;
+			}
+			p.setOpacity(light);
+			p.drawImage(place, _glow);
+			p.setOpacity(1.);
 			p.setBrush(color(0.25 + 0.75 * light));
 			p.drawEllipse(center, unit * 1.9, unit * 1.9);
 		}
@@ -293,6 +314,8 @@ private:
 	std::vector<QPointF> _lamps;
 	QPainterPath _wire;
 	QRegion _region;
+	QImage _glow;
+	QColor _glowColor;
 	QTimer _timer;
 	QElapsedTimer _clock;
 	double _unit = 1.;
