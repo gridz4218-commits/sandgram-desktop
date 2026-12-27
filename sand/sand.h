@@ -45,6 +45,9 @@ void SetForcedForm(int form);
 
 // The own figure: a word or a picture made of sand.
 inline constexpr auto kOwnForm = 8;
+
+// A fir tree, some chats have it by themselves while there are holidays.
+inline constexpr auto kTreeForm = 9;
 [[nodiscard]] QString OwnWord();
 void SetOwn(const QString &word, const QString &picture);
 
@@ -134,6 +137,7 @@ void Fade(QWidget *scroll, bool under = false);
 
 // Dark and transparent, the messages are seen under the header of a chat.
 void PaintHeadShade(QPainter &p, QRect rect);
+void PaintUnderShade(QPainter &p, QRect rect);
 
 // A part of the list is painted there, where another widget lies above it.
 void PaintUnder(QPainter &p, QWidget *list, QRect part, QPoint to);

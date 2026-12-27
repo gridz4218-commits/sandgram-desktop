@@ -14,6 +14,9 @@ namespace SandPicture {
 [[nodiscard]] bool HideNames();
 void SetHideNames(bool hide);
 
+// The messages are painted for the picture now, not for the screen.
+[[nodiscard]] bool Shooting();
+
 // One message in the list.
 struct Part {
 	int top = 0;

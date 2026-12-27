@@ -11,6 +11,7 @@ class RpWidget;
 } // namespace Ui
 
 class DocumentData;
+class HistoryItem;
 class UserData;
 
 namespace Window {
@@ -27,6 +28,23 @@ namespace SandPlayer {
 
 // The large card: the figure of sand and the buttons, the tracks nearby.
 void Show(not_null<Window::SessionController*> controller, bool mine = false);
+
+// The section of music instead of the chats, it is opened from the left capsule.
+[[nodiscard]] rpl::producer<bool> SectionValue(
+	not_null<Window::SessionController*> controller);
+[[nodiscard]] bool SectionShown(
+	not_null<Window::SessionController*> controller);
+void SetSection(not_null<Window::SessionController*> controller, bool shown);
+void SetupSection(
+	not_null<Ui::RpWidget*> chats,
+	not_null<Window::SessionController*> controller);
+
+// Everything above the capsule of the player.
+void PlaceSection(not_null<Ui::RpWidget*> chats, int bottomSkip);
+// The tracks of the example chats, for pictures only.
+void SetDemo(std::vector<not_null<HistoryItem*>> items);
+
+void PaintNote(QPainter &p, QRect area, const QColor &color);
 
 // A small round cover with the progress around it, for the profile.
 class MiniCover {

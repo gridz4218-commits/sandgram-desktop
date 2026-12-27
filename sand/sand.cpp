@@ -16,6 +16,7 @@ License: GPL-3.0-or-later with OpenSSL exception, same as Telegram Desktop.
 #endif
 
 #include <QtCore/QCoreApplication>
+#include <QtCore/QDate>
 #include <QtCore/QEvent>
 #include <QtCore/QLocale>
 #include <QtCore/QElapsedTimer>
@@ -58,6 +59,8 @@ constexpr auto kWaveMs = 1500;
 constexpr auto kBurstMs = 620;
 constexpr auto kFrameMs = 16;
 constexpr auto kTwoPi = 6.28318530718f;
+constexpr auto kTreeScale = 0.7f;
+constexpr auto kTreeShift = 0.1f;
 
 struct Grain {
 	float x = 0.f;
@@ -118,6 +121,7 @@ bool &WeakState() {
 		auto x = 0.f, y = 0.f, z = 0.f;
 		auto flat = false;
 		auto hidden = false;
+		auto shine = 0.f;
 		auto tilt = 0.42f;
 		switch (form) {
 		case 0: { // Black hole.
@@ -201,10 +205,42 @@ bool &WeakState() {
 			x = std::cos(a) * q;
 			y = std::sin(a) * q;
 		} break;
+		case kTreeForm: {
+			const auto lamp = (k < 0.1f), star = (k > 0.97f);
+			const auto trunk = (k > 0.95f) && !star;
+			const auto t = lamp ? (0.05f + k * 9.5f) : std::pow(r(), 0.62f);
+			const auto step = std::fmod(t * 4.f, 1.f);
+			const auto wide = 0.05f + 0.72f * t;
+			const auto q = lamp
+				? (wide * 0.86f)
+				: (wide * (0.62f + 0.38f * step)
+					* (0.5f + 0.5f * std::sqrt(r())));
+			const auto turn = lamp ? (t * kTwoPi * 4.6f + spin) : a;
+			tilt = 0.17f;
+			if (star) {
+				const auto ray = std::pow(std::abs(std::cos(a * 2.5f)), 3.f);
+				const auto s = r() * 0.17f * (0.3f + 0.7f * ray);
+				x = std::cos(a + 0.314f) * s;
+				y = -1.02f + std::sin(a + 0.314f) * s;
+			} else if (trunk) {
+				x = spread() * 0.06f;
+				y = 0.78f + r() * 0.16f;
+			} else {
+				x = std::cos(turn) * q;
+				z = std::sin(turn) * q;
+				y = -0.95f + 1.7f * t;
+				hidden = lamp && (z < -0.02f);
+			}
+			// Below the header of a chat.
+			x *= kTreeScale;
+			y = y * kTreeScale + kTreeShift;
+			z *= kTreeScale;
+			shine = (lamp || star) ? 1.f : (z > 0.f) ? 0.f : -0.18f;
+		} break;
 		}
 		auto depth = 1.f;
 		if (!flat) {
-			if (spin != 0.f) {
+			if (spin != 0.f && form != kTreeForm) {
 				const auto c = std::cos(spin), s = std::sin(spin);
 				const auto nx = x * c - z * s;
 				z = x * s + z * c;
@@ -217,13 +253,15 @@ bool &WeakState() {
 			x *= depth;
 			y = ny * depth;
 		}
-		constexpr auto kTurn = 0.16f;
-		const auto c = std::cos(kTurn), s = std::sin(kTurn);
+		const auto lean = (form == kTreeForm) ? 0.f : 0.16f;
+		const auto c = std::cos(lean), s = std::sin(lean);
 		grain.x = x * c - y * s;
 		grain.y = x * s + y * c;
 		grain.light = hidden
 			? 0.f
-			: (0.22f + 0.5f * r()) * std::clamp(depth, 0.6f, 1.25f);
+			: std::max(
+				(0.22f + 0.5f * r()) * std::clamp(depth, 0.6f, 1.25f) + shine,
+				0.04f);
 	}
 	return result;
 }
@@ -1183,6 +1221,76 @@ void Tint(QImage &image) {
 	}
 }
 
+namespace {
+
+[[nodiscard]] bool Holidays() {
+	const auto date = QDate::currentDate();
+	return (date.month() == 12 && date.day() >= 15)
+		|| (date.month() == 1 && date.day() <= 14);
+}
+
+// The lamps of the tree blink, only they are painted again.
+void PaintLamps(QPainter &p, QWidget *widget, QSize fill) {
+	constexpr auto kLamps = 84;
+	const auto w = double(fill.width()), h = double(fill.height());
+	const auto large = fill.height() > 300;
+	if (!large) {
+		return;
+	}
+	const auto scale = std::min(w * 0.52, h * 0.48);
+	const auto time = Clock() / 1000.;
+	auto region = QRegion();
+	auto gradient = QRadialGradient(QPointF(), 1.);
+	gradient.setColorAt(0., WithAlpha(Fg(), 0.9));
+	gradient.setColorAt(0.22, WithAlpha(Fg(), 0.5));
+	gradient.setColorAt(1., WithAlpha(Fg(), 0.));
+	p.save();
+	p.setPen(Qt::NoPen);
+	for (auto i = 0; i != kLamps; ++i) {
+		const auto t = 0.08 + 0.92 * i / double(kLamps - 1);
+		const auto a = t * kTwoPi * 4.6;
+		if (std::sin(a) < 0.) {
+			continue;
+		}
+		const auto q = (0.05 + 0.72 * t) * 0.86 * kTreeScale;
+		const auto z = std::sin(a) * q;
+		const auto y = (-0.95 + 1.7 * t) * kTreeScale + kTreeShift;
+		const auto depth = 3.4 / (3.4 - (z * 0.985 - y * 0.169));
+		const auto center = QPointF(
+			w / 2. + std::cos(a) * q * depth * scale,
+			h * 0.47 + (y * 0.985 + z * 0.169) * depth * scale);
+		const auto light = 0.5 + 0.5 * std::sin(time * 2.1 + i * 2.4);
+		const auto size = scale * 0.036;
+		p.save();
+		p.translate(center);
+		p.scale(size, size);
+		p.setOpacity(light * light * 0.75);
+		p.fillRect(QRectF(-1., -1., 2., 2.), gradient);
+		p.restore();
+		region += QRectF(
+			center - QPointF(size, size),
+			QSizeF(size, size) * 2.).toAlignedRect();
+	}
+	p.restore();
+	static auto Waiting = std::vector<QPointer<QWidget>>();
+	if (std::find(begin(Waiting), end(Waiting), widget) != end(Waiting)) {
+		return;
+	}
+	Waiting.push_back(widget);
+	QTimer::singleShot(WeakState() ? 200 : 70, widget, [=] {
+		Waiting.erase(
+			std::remove_if(begin(Waiting), end(Waiting), [&](const auto &w) {
+				return !w || (w == widget);
+			}),
+			end(Waiting));
+		if (widget->isVisible() && widget->window()->isActiveWindow()) {
+			widget->update(region);
+		}
+	});
+}
+
+} // namespace
+
 void Start() {
 	static auto Started = false;
 	if (Started || !QCoreApplication::instance()) {
@@ -1210,8 +1318,10 @@ void PaintBackground(
 		scene.dirty = true;
 	}
 	const auto forced = ForcedForm();
-	const auto targetForm = (forced >= 0 && forced <= kOwnForm)
+	const auto targetForm = (forced >= 0 && forced <= kTreeForm)
 		? forced
+		: (chat && Holidays() && (chat % 1000003) % 3 == 0)
+		? kTreeForm
 		: (chat ? int((chat % 1000003) % kForms) : 0);
 	if (!scene.started || scene.chat != chat || scene.to != targetForm) {
 		scene.from = scene.started ? scene.to : ((targetForm + 1) % kForms);
@@ -1250,6 +1360,9 @@ void PaintBackground(
 	}
 	p.setClipRect(clip, Qt::IntersectClip);
 	p.drawImage(0, 0, scene.cache);
+	if (scene.to == kTreeForm && !moving && Enabled()) {
+		PaintLamps(p, widget, fill);
+	}
 	Air::Ensure(widget);
 	if ((moving || scene.dirty) && !scene.scheduled) {
 		scene.scheduled = true;
@@ -1451,14 +1564,23 @@ void PaintLight(
 	if (!color.isValid() || bubble.isEmpty()) {
 		return;
 	}
-	const auto reach = double(style::ConvertScale(64));
+	const auto reach = double(style::ConvertScale(84));
 	const auto half = bubble.height() / 2.;
+	// The light of a dark photo must be seen on the black background too.
+	auto light = color;
+	const auto value = light.valueF();
+	if (value < 0.82) {
+		light = QColor::fromHsvF(
+			std::max(light.hsvHueF(), decltype(light.hsvHueF())(0)),
+			light.hsvSaturationF() * 0.92,
+			0.82);
+	}
 	auto gradient = QRadialGradient(QPointF(), 1.);
 	constexpr auto kSteps = 8;
 	for (auto i = 0; i <= kSteps; ++i) {
 		const auto x = i / double(kSteps);
 		const auto y = (1. - x) * (1. - x);
-		gradient.setColorAt(x, WithAlpha(color, 0.62 * y));
+		gradient.setColorAt(x, WithAlpha(light, 0.88 * y));
 	}
 	const auto side = [&](double x, QRectF clip) {
 		if (clip.width() <= 0.) {
@@ -1512,7 +1634,7 @@ int &ForcedFormState() {
 				.value(QStringLiteral("forcedForm"), -1)
 				.toInt(),
 			-1,
-			kOwnForm);
+			kTreeForm);
 	}
 	return value;
 }
@@ -1553,7 +1675,7 @@ int ForcedForm() {
 }
 
 void SetForcedForm(int form) {
-	const auto clamped = std::clamp(form, -1, kOwnForm);
+	const auto clamped = std::clamp(form, -1, kTreeForm);
 	auto &state = ForcedFormState();
 	if (state == clamped) {
 		return;
@@ -1581,6 +1703,7 @@ QString FormName(int form) {
 	case 6: return Word("Knot", "Узел");
 	case 7: return Word("Eclipse", "Затмение");
 	case kOwnForm: return Word("Own", "Своя");
+	case kTreeForm: return Word("Fir tree", "Ёлка");
 	default: return Word("Auto (by chat)", "Авто (по чату)");
 	}
 }
@@ -2085,16 +2208,31 @@ void PaintHeadShade(QPainter &p, QRect rect) {
 	p.fillRect(rect, gradient);
 }
 
+void PaintUnderShade(QPainter &p, QRect rect) {
+	p.fillRect(rect, WithAlpha(Bg(), kUnderEnd));
+}
+
 void PaintUnder(QPainter &p, QWidget *list, QRect part, QPoint to) {
 	// Straight to the painter of another widget it is shifted.
 	const auto ratio = style::DevicePixelRatio();
-	auto image = QImage(
-		part.size() * ratio,
-		QImage::Format_ARGB32_Premultiplied);
-	image.setDevicePixelRatio(ratio);
-	image.fill(Qt::transparent);
-	list->render(&image, QPoint(), QRegion(part), QWidget::RenderFlags());
-	p.drawImage(to, image);
+	const auto need = part.size() * ratio;
+	// The same picture for all the frames, a new one is slow while scrolling.
+	static auto Image = QImage();
+	if (Image.width() < need.width()
+		|| Image.height() < need.height()
+		|| Image.devicePixelRatio() != ratio) {
+		Image = QImage(
+			need.expandedTo(Image.size()),
+			QImage::Format_ARGB32_Premultiplied);
+		Image.setDevicePixelRatio(ratio);
+	}
+	{
+		auto q = QPainter(&Image);
+		q.setCompositionMode(QPainter::CompositionMode_Source);
+		q.fillRect(QRect(QPoint(), part.size()), Qt::transparent);
+	}
+	list->render(&Image, QPoint(), QRegion(part), QWidget::RenderFlags());
+	p.drawImage(QRect(to, part.size()), Image, QRect(QPoint(), need));
 }
 
 QColor MainColor(const QImage &picture) {

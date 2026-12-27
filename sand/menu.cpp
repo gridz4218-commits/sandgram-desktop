@@ -27,6 +27,8 @@ License: GPL-3.0-or-later with OpenSSL exception, same as Telegram Desktop.
 #include "ui/effects/sand.h"
 #include "ui/effects/sand_badges.h"
 #include "ui/effects/sand_player.h"
+#include "ui/effects/sand_holiday.h"
+#include "ui/effects/sand_newyear.h"
 #include "ui/effects/sand_tools.h"
 #include "ui/effects/sand_update.h"
 #include "ui/painter.h"
@@ -625,6 +627,12 @@ Card::Card(QWidget *parent, not_null<Window::SessionController*> controller)
 		&st::menuIconSoundOn,
 		Word("My music", "Моя музыка"),
 		[=] { run([=] { SandPlayer::Show(raw, true); }); });
+	if (SandNewYear::Season()) {
+		row(
+			&st::menuIconPremium,
+			Word("New Year", "Новый год"),
+			[=] { run([=] { SandHoliday::ShowMenu(raw); }); });
+	}
 	row(
 		&st::menuIconGroups,
 		Word("New group", "Новая группа"),

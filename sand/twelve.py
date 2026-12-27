@@ -77,9 +77,8 @@ inline void PaintComposerUnder(
 }
 
 inline QColor GlassTint() {
-	auto tint = Panel();
-	tint.setAlpha(185);
-	return tint;
+	// Solid capsules, the messages are seen only between and below them.
+	return Panel();
 }
 
 inline void PaintDialogPreview(QPainter &p, QRect area) {

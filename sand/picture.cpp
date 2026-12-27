@@ -194,6 +194,15 @@ void PictureBox(
 
 } // namespace
 
+bool &ShootState() {
+	static auto Value = false;
+	return Value;
+}
+
+bool Shooting() {
+	return ShootState();
+}
+
 bool HideNames() {
 	return HideState();
 }
@@ -225,8 +234,10 @@ void Make(
 	const auto width = list->width();
 	const auto shoot = [&](bool hide) {
 		SetHideNames(hide);
+		ShootState() = true;
 		const auto guard = gsl::finally([] {
 			SetHideNames(false);
+			ShootState() = false;
 		});
 		const auto ratio = style::DevicePixelRatio();
 		auto result = QImage(

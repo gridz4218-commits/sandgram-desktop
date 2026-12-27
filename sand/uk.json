@@ -479,8 +479,8 @@
     "Пісок із кнопок",
     ""
   ],
-  "Sandgram 0.10 by woyd": [
-    "Sandgram 0.10 від woyd",
+  "Sandgram 0.11 by woyd": [
+    "Sandgram 0.11 від woyd",
     ""
   ],
   "Sandgram badge": [
@@ -769,6 +769,210 @@
   ],
   "Privacy on this device": [
     "Приватність на цьому пристрої",
+    ""
+  ],
+  "New Year": [
+    "Новий рік",
+    ""
+  ],
+  "Fir tree": [
+    "Ялинка",
+    ""
+  ],
+  "Happy New Year": [
+    "З Новим роком",
+    ""
+  ],
+  "Search": [
+    "Пошук",
+    ""
+  ],
+  "Music": [
+    "Музика",
+    ""
+  ],
+  "Mine": [
+    "Моя",
+    ""
+  ],
+  "From chats": [
+    "Із чатів",
+    ""
+  ],
+  "Shuffle all": [
+    "Перемішати все",
+    ""
+  ],
+  "Searching...": [
+    "Шукаю…",
+    ""
+  ],
+  "Nothing is found.": [
+    "Нічого не знайдено.",
+    ""
+  ],
+  "No music in the chats.": [
+    "У чатах немає музики.",
+    ""
+  ],
+  "yesterday": [
+    "учора",
+    ""
+  ],
+  "Pinned messages": [
+    "Закріплені",
+    ""
+  ],
+  "Show all": [
+    "Показати всі",
+    ""
+  ],
+  " of ": [
+    " з ",
+    ""
+  ],
+  "Card of sand": [
+    "Листівка з піску",
+    ""
+  ],
+  "Name": [
+    "Ім’я",
+    ""
+  ],
+  "Words": [
+    "Слова",
+    ""
+  ],
+  "Happy New Year!": [
+    "З Новим роком!",
+    ""
+  ],
+  "Copied": [
+    "Скопійовано",
+    ""
+  ],
+  "Not more than 50 people": [
+    "Не більше 50 людей",
+    ""
+  ],
+  "Ready. They leave at midnight.": [
+    "Готово. Надійдуть рівно о 00:00.",
+    ""
+  ],
+  "Everybody is greeted": [
+    "Усіх привітано",
+    ""
+  ],
+  "Greeting": [
+    "Привітання",
+    ""
+  ],
+  "{name}, happy New Year!": [
+    "{name}, з Новим роком!",
+    ""
+  ],
+  "{name} becomes the name of a person. The messages wait in Telegram, the computer may be turned off.": [
+    "Замість {name} буде ім’я людини. Повідомлення чекають у Telegram, комп’ютер можна вимкнути.",
+    ""
+  ],
+  "{name} becomes the name of a person.": [
+    "Замість {name} буде ім’я людини.",
+    ""
+  ],
+  "Send to %1": [
+    "Надіслати: %1",
+    ""
+  ],
+  " at 00:00": [
+    " о 00:00",
+    ""
+  ],
+  "Whom to greet": [
+    "Кого привітати",
+    ""
+  ],
+  "Next": [
+    "Далі",
+    ""
+  ],
+  "Choose somebody": [
+    "Виберіть хоча б одного",
+    ""
+  ],
+  "own messages in %1": [
+    "ваших повідомлень за %1",
+    ""
+  ],
+  "counting, %1%": [
+    "рахую, %1%",
+    ""
+  ],
+  "Most of all": [
+    "Найчастіше",
+    ""
+  ],
+  "Hour": [
+    "Година",
+    ""
+  ],
+  "The year": [
+    "Підсумки року",
+    ""
+  ],
+  "The last 40 chats, without channels and bots. Only you see it.": [
+    "Останні 40 чатів, без каналів і ботів. Бачите лише ви.",
+    ""
+  ],
+  "With a name and own words": [
+    "З ім’ям і своїми словами",
+    ""
+  ],
+  "Greet own people": [
+    "Привітати своїх",
+    ""
+  ],
+  "Everybody gets it at 00:00": [
+    "Кожен отримає рівно о 00:00",
+    ""
+  ],
+  "To everybody by name": [
+    "Кожному на ім’я",
+    ""
+  ],
+  "Only you see it": [
+    "Бачите лише ви",
+    ""
+  ],
+  "Fireworks": [
+    "Салют",
+    ""
+  ],
+  "Countdown and the year of sand": [
+    "Відлік і рік із піску",
+    ""
+  ],
+  "Garland": [
+    "Гірлянда",
+    ""
+  ],
+  "Snow on the messages": [
+    "Сніг на повідомленнях",
+    ""
+  ],
+  "Hats on the photos": [
+    "Шапки на аватарках",
+    ""
+  ],
+  "Till the New Year": [
+    "До Нового року",
+    ""
+  ],
+  "Show the fireworks": [
+    "Показати салют",
+    ""
+  ],
+  "Hide": [
+    "Сховати",
     ""
   ]
 }
