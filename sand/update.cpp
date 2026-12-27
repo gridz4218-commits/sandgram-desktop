@@ -101,6 +101,8 @@ void Set(State state, int percent = 0) {
 	return cExeDir() + u"Sandgram.new.exe"_q;
 }
 
+void Load();
+
 void Check(bool quiet) {
 	if (!quiet) {
 		Set(State::Checking);
@@ -180,6 +182,13 @@ void Check(bool quiet) {
 					.state = State::Found,
 					.version = version,
 				};
+				// The program downloads it by itself, once for a version.
+				// Only the restart is left to the person.
+				static auto Tried = QString();
+				if (quiet && Tried != version) {
+					Tried = version;
+					Load();
+				}
 				return;
 			}
 		}
