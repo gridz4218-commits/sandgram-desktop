@@ -2203,7 +2203,7 @@ void Fade(QWidget *scroll, bool under) {
 void PaintHeadShade(QPainter &p, QRect rect) {
 	auto gradient = QLinearGradient(rect.topLeft(), rect.bottomLeft());
 	gradient.setColorAt(0., WithAlpha(Bg(), 0.88));
-	gradient.setColorAt(0.62, WithAlpha(Bg(), 0.82));
+	gradient.setColorAt(0.9, WithAlpha(Bg(), 0.86));
 	gradient.setColorAt(1., WithAlpha(Bg(), kUnderEnd));
 	p.fillRect(rect, gradient);
 }

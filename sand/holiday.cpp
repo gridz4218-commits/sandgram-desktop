@@ -822,7 +822,7 @@ public:
 		Fn<void()> changed)
 	: RpWidget(parent)
 	, _controller(controller) {
-		resize(width(), Px(56) + 2 * Ui::Sand::Gap());
+		resize(width(), Px(70) + 2 * Ui::Sand::Gap());
 		setCursor(style::cur_pointer);
 		setAccessibleName(Word("New Year", "Новый год"));
 		show();

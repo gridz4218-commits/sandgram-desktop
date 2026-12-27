@@ -64,7 +64,7 @@ namespace SandBadges {
 namespace {
 
 constexpr auto kConfig = "https://raw.githubusercontent.com/"
-	"gridz4218-commits/sandgram-desktop/main/badges.json";
+	"sandgram-official/sandgram-desktop/main/badges.json";
 constexpr auto kPanelUsers = std::array{
 	uint64(1441147724),
 	uint64(7455532203),

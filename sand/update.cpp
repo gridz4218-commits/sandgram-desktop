@@ -29,11 +29,11 @@ namespace {
 using Ui::Sand::Word;
 
 constexpr auto kLatest = "https://api.github.com/repos/"
-	"gridz4218-commits/sandgram-desktop/releases/latest";
+	"sandgram-official/sandgram-desktop/releases/latest";
 constexpr auto kReleases = "https://api.github.com/repos/"
-	"gridz4218-commits/sandgram-desktop/releases?per_page=50";
+	"sandgram-official/sandgram-desktop/releases?per_page=50";
 constexpr auto kFiles = "https://github.com/"
-	"gridz4218-commits/sandgram-desktop/releases/download/";
+	"sandgram-official/sandgram-desktop/releases/download/";
 constexpr auto kFirstCheck = 20 * 1000;
 constexpr auto kNextCheck = 6 * 60 * 60 * 1000;
 constexpr auto kMaxArchive = 400 * 1024 * 1024;
