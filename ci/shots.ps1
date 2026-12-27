@@ -63,7 +63,7 @@ if (-not $p.HasExited) { Stop-Process $p; $p.WaitForExit() }
 New-NetFirewallRule -DisplayName sgdemo -Direction Outbound -Program (Resolve-Path $Exe).Path -Action Block | Out-Null
 $env:SANDGRAM_DEMO = '1'
 New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\sgdemo" | Out-Null
-$chats = Start-Process $ff -NoNewWindow -PassThru -ArgumentList '-y', '-loglevel', 'error', '-f', 'gdigrab', '-framerate', '30', '-draw_mouse', '1', '-offset_x', '8', '-offset_y', '2', '-video_size', '984x690', '-i', 'desktop', '-t', '95', '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '14', '-pix_fmt', 'yuv420p', (Join-Path $Out 'chats.mp4')
+$chats = Start-Process $ff -NoNewWindow -PassThru -ArgumentList '-y', '-loglevel', 'error', '-f', 'gdigrab', '-framerate', '30', '-draw_mouse', '1', '-offset_x', '8', '-offset_y', '2', '-video_size', '984x690', '-i', 'desktop', '-t', '135', '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '14', '-pix_fmt', 'yuv420p', (Join-Path $Out 'chats.mp4')
 $p = Start-Process $Exe -ArgumentList '-workdir', "$env:RUNNER_TEMP\sgdemo\" -PassThru
 foreach ($i in 1..40) { Start-Sleep 1; $p.Refresh(); if ($p.HasExited) { "demo exited with code $($p.ExitCode)"; break }; if ($p.MainWindowHandle -ne 0) { break } }
 if (-not $p.HasExited) {
@@ -72,6 +72,11 @@ if (-not $p.HasExited) {
   Start-Sleep 5; Shot 'chat'
   foreach ($i in 0..60) { [void][W]::SetCursorPos(480 + $i * 7, 420 - $i * 4); Start-Sleep -Milliseconds 16 }
   Shot 'chat_mouse'
+  # The capsule of pinned messages grows into the list.
+  Tap 671 152; Start-Sleep -Milliseconds 90; Shot 'pinned_open'
+  Start-Sleep 1; Shot 'pinned_list'
+  Tap 671 244; Start-Sleep -Milliseconds 60; Shot 'pinned_jump'
+  Start-Sleep 2; Shot 'pinned_after'
   Tap 220 288; Start-Sleep -Milliseconds 90; Shot 'chat_change'
   Start-Sleep 2; Shot 'chat_second'
   Tap 220 352; Start-Sleep 3; Tap 220 416; Start-Sleep 3; Shot 'chat_fifth'
@@ -102,13 +107,20 @@ if (-not $p.HasExited) {
   Tap 137 278; Start-Sleep 2; Shot 'player_mine'
   [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 1
   Tap 39 57; Start-Sleep 1
-  Tap 137 376; Start-Sleep 1; Shot 'menu_winter'
-  Tap 235 65; Start-Sleep 2; Shot 'sandgram_settings'
-  [void][W]::SetCursorPos(620, 450); Wheel 5; Start-Sleep 1; Shot 'sandgram_down'
-  Tap 300 208; Start-Sleep 2; Shot 'chat_settings'
-  Tap 300 249; Start-Sleep 2; Shot 'notifications'
+  Tap 137 315; Start-Sleep 2; Shot 'newyear'
+  Tap 500 285; Start-Sleep 2; Shot 'newyear_card'
+  [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 1
+  [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 1
+  Tap 39 57; Start-Sleep 1
+  Tap 137 413; Start-Sleep 1; Shot 'menu_winter'
+  Tap 235 65; Start-Sleep 2; Shot 'main_settings'
+  Tap 300 167; Start-Sleep 2; Shot 'chat_settings'
+  Tap 300 208; Start-Sleep 2; Shot 'notifications'
   Tap 300 126; Start-Sleep 2; Shot 'account'
-  Tap 300 454; Start-Sleep 2; Shot 'main_settings'
+  [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 1
+  # Sandgram has its own button below the folders.
+  Tap 39 647; Start-Sleep 2; Shot 'sandgram_settings'
+  [void][W]::SetCursorPos(500, 450); Wheel 5; Start-Sleep 1; Shot 'sandgram_down'
   [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 4; Shot 'winter'
   # A message is chosen and becomes a picture.
   function Menu($x, $y) { [void][W]::SetCursorPos($x, $y); Start-Sleep -Milliseconds 300; [W]::mouse_event(8, 0, 0, 0, 0); [W]::mouse_event(16, 0, 0, 0, 0); Start-Sleep 1 }
@@ -117,6 +129,13 @@ if (-not $p.HasExited) {
   Menu 460 554
   Start-Sleep 1; Shot 'chosen_menu'
   [System.Windows.Forms.SendKeys]::SendWait('{UP}{UP}{ENTER}'); Start-Sleep 2; Shot 'picture'
+  [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 1
+  # The section of music and the player with a cover.
+  Tap 39 262; Start-Sleep -Milliseconds 80; Shot 'music_move'
+  Start-Sleep 1; Shot 'music'
+  Tap 220 322; Start-Sleep 2; Shot 'music_play'
+  Tap 39 112; Start-Sleep -Milliseconds 80; Shot 'music_back'; Start-Sleep 1
+  Tap 39 57; Start-Sleep 1; Tap 137 278; Start-Sleep 2; Shot 'player_cover'
   [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 1
   $p.Refresh(); "demo alive: $(-not $p.HasExited), $([int]($p.WorkingSet64 / 1MB)) MB, processor $([int]$p.TotalProcessorTime.TotalSeconds) s"
 }
