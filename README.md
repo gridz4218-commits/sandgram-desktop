@@ -7,7 +7,7 @@
 **Быстрый клиент Telegram для Windows в чёрно-белом стиле.**<br>
 Фон чата, фото и анимации собраны из живого песка.
 
-<a href="https://github.com/gridz4218-commits/sandgram-desktop/releases/latest"><img src="docs/button.svg" alt="Скачать для Windows" height="60"></a>
+<a href="https://github.com/sandgram-official/sandgram-desktop/releases/latest"><img src="docs/button.svg" alt="Скачать для Windows" height="60"></a>
 
 <br>
 
@@ -44,7 +44,7 @@
 
 ## Как установить
 
-1. Скачайте архив со страницы [последней версии](https://github.com/gridz4218-commits/sandgram-desktop/releases/latest).
+1. Скачайте архив со страницы [последней версии](https://github.com/sandgram-official/sandgram-desktop/releases/latest).
 2. Распакуйте его в любую папку.
 3. Откройте `Sandgram.exe` и войдите в свой аккаунт.
 
