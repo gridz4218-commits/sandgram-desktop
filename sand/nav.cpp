@@ -102,12 +102,6 @@ Column::Column(
 })
 , _active(active) {
 	setMouseTracking(true);
-	const auto user = controller->session().user();
-	if (const auto mark = SandBadges::Mark(user)) {
-		_mark = user->owner().customEmojiManager().create(
-			mark,
-			[=] { update(); });
-	}
 	resize(Width(), 0);
 }
 
@@ -154,7 +148,7 @@ void Column::paintEvent(QPaintEvent *e) {
 		photo,
 		PeerData::GenerateUserpicImage(user, view, photo.width() * ratio));
 	const auto left = photo.x() + photo.width() + Px(10);
-	const auto mark = _mark ? (_mark->width() + Px(4)) : 0;
+	const auto mark = SandBadges::Width(user, Px(17));
 	p.setFont(Font(14, true));
 	p.setPen(Ui::Sand::Fg());
 	const auto metrics = p.fontMetrics();
@@ -163,16 +157,17 @@ void Column::paintEvent(QPaintEvent *e) {
 		Qt::ElideRight,
 		width() - left - Px(10) - mark);
 	const auto line = QRect(left, Px(23), width() - left, Px(20));
-	p.drawText(line, Qt::AlignLeft | Qt::AlignVCenter, name);
-	if (_mark) {
-		_mark->paint(p, {
-			.textColor = Ui::Sand::Fg(),
-			.now = crl::now(),
-			.position = QPoint(
-				left + metrics.horizontalAdvance(name) + Px(4),
-				line.y() + (line.height() - _mark->width()) / 2),
-		});
-	}
+	SandBadges::Paint(
+		p,
+		user,
+		QPoint(left, line.y() + (line.height() - Px(17)) / 2),
+		Px(17),
+		Ui::Sand::Fg());
+	p.drawText(
+		line.translated(mark, 0),
+		Qt::AlignLeft | Qt::AlignVCenter,
+		name);
+
 	p.setFont(Font(12));
 	p.setPen(Ui::Sand::Sub());
 	const auto username = user->username();

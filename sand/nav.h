@@ -41,7 +41,6 @@ private:
 
 	const not_null<Window::SessionController*> _controller;
 	std::vector<Entry> _entries;
-	std::unique_ptr<Ui::Text::CustomEmoji> _mark;
 	::Settings::Type _active = nullptr;
 	int _over = -1;
 

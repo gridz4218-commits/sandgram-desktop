@@ -457,7 +457,6 @@ private:
 	const not_null<UserData*> _user;
 	const QString _id;
 	Ui::PeerUserpicView _view;
-	std::unique_ptr<Ui::Text::CustomEmoji> _mark;
 	QRect _photo;
 	int _height = 0;
 
@@ -499,11 +498,6 @@ Card::Card(QWidget *parent, not_null<Window::SessionController*> controller)
 	const auto width = Px(256), pad = Px(8);
 	const auto inner = width - 2 * pad;
 	_photo = QRect(pad + Px(10), pad + Px(8), Px(46), Px(46));
-	if (const auto mark = SandBadges::Mark(_user)) {
-		_mark = _user->owner().customEmojiManager().create(
-			mark,
-			[=] { update(); });
-	}
 	const auto add = [&](
 			QRect area,
 			Look look,
@@ -691,7 +685,7 @@ void Card::paintEvent(QPaintEvent *e) {
 
 	const auto left = _photo.x() + _photo.width() + Px(12);
 	const auto right = width() - Px(56);
-	const auto mark = _mark ? (_mark->width() + Px(4)) : 0;
+	const auto mark = SandBadges::Width(_user, Px(17));
 	p.setFont(Font(15, true));
 	p.setPen(Ui::Sand::Fg());
 	const auto metrics = p.fontMetrics();
@@ -700,16 +694,17 @@ void Card::paintEvent(QPaintEvent *e) {
 		Qt::ElideRight,
 		right - left - mark);
 	const auto line = QRect(left, _photo.y() + Px(3), right - left, Px(21));
-	p.drawText(line, Qt::AlignLeft | Qt::AlignVCenter, name);
-	if (_mark) {
-		_mark->paint(p, {
-			.textColor = Ui::Sand::Fg(),
-			.now = crl::now(),
-			.position = QPoint(
-				left + metrics.horizontalAdvance(name) + Px(4),
-				line.y() + (line.height() - _mark->width()) / 2),
-		});
-	}
+	SandBadges::Paint(
+		p,
+		_user,
+		QPoint(left, line.y() + (line.height() - Px(17)) / 2),
+		Px(17),
+		Ui::Sand::Fg());
+	p.drawText(
+		line.translated(mark, 0),
+		Qt::AlignLeft | Qt::AlignVCenter,
+		name);
+
 	p.setFont(Font(11));
 	p.setPen(Ui::Sand::Sub());
 	const auto id = u"ID "_q + _id;
