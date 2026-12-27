@@ -8,6 +8,7 @@ import re
 def apply(root, S, edit):
     lib = lambda name: os.path.join(root, 'lib_ui', 'ui', name)
     navigation(S, edit)
+    appearance(S, edit)
     previews(S, edit)
     rows(S, lib, edit)
     language(S, edit)
@@ -123,61 +124,10 @@ def previews(S, edit):
 
 
 def rows(S, lib, edit):
-    # The rounded ends belong to the adjacent dividers. Only repaint them
-    # when the active row changes, never on every mouse move.
-    edit(lib('widgets/buttons.cpp'),
-        ('void SettingsButton::onStateChanged(\n		State was,\n		StateChangeSource source) {', '''void SettingsButton::onStateChanged(
-		State was,
-		StateChangeSource source) {
-	const auto active = (isOver() || isDown()) && !isDisabled();
-	if (property("sandSettingsRow").toBool() && property("sandRowActive").toBool() != active) {
-		setProperty("sandRowActive", active);
-		if (const auto outer = parentWidget()) {
-			const auto edge = style::ConvertScale(16);
-			const auto area = geometry();
-			outer->update(QRect(area.left(), area.top()-edge, width(), edge));
-			outer->update(QRect(area.left(), area.bottom()+1, width(), edge));
-			for (const auto child : outer->children()) {
-				const auto sibling = qobject_cast<QWidget*>(child);
-				if (sibling && sibling != this && !sibling->isHidden()
-						&& sibling->geometry().intersects(area.adjusted(0, -edge, 0, edge))) {
-					sibling->update();
-				}
-			}
-		}
-	}'''),
-        ('#include "ui/widgets/buttons.h"', '#include "ui/widgets/buttons.h"\n#include "ui/style/style_core_scale.h"'))
+    # Keep hover and ripple inside the same contour, independent of dividers.
     edit(lib('widgets/sand_gap.h'),
         ('	if (rect.height() < 2 * radius + 4) {', '	if (rect.height() < 2 * radius + 4 && !widget->property("sandStories").toBool()) {'),
         ('#include <QtWidgets/QWidget>', '#include <QtWidgets/QWidget>\n#include <QtCore/QVariant>'),
-        ('	const auto card = [&](int y) {', '''	const auto card = [&](int y) {
-		auto parent = widget->parentWidget();
-		auto offset = widget->y();
-		// DividerLabel wraps its background in a padding widget.
-		if (parent && parent->parentWidget() && widget->geometry() == parent->rect()) {
-			offset += parent->y();
-			parent = parent->parentWidget();
-		}
-		const auto top = y < rect.top();
-		const auto pos = top ? rect.top() - 1 : rect.bottom() + 1;
-		auto active = false;
-		if (parent) {
-			for (const auto child : parent->children()) {
-				const auto row = qobject_cast<QWidget*>(child);
-				if (!row || row->isHidden() || !row->property("sandRowActive").toBool()) {
-					continue;
-				}
-				const auto bounds = row->geometry();
-				const auto distance = top
-					? (offset + pos - bounds.bottom())
-					: (bounds.top() - offset - pos);
-				if (distance >= 0 && distance <= style::ConvertScale(4)) {
-					active = true;
-					break;
-				}
-			}
-		}
-		p.setBrush(active ? st::windowBgOver->c : st::windowBg->c);'''),
         ('	if (below && !SandGapAtEdge(widget, false)) {',
          '	if (below && !widget->property("sandStories").toBool() && !SandGapAtEdge(widget, false)) {'))
     edit(S('settings/settings_builder.cpp'),
@@ -186,21 +136,98 @@ def rows(S, lib, edit):
 		}
 		if (button && args.onClick) {'''))
     edit(lib('widgets/buttons.cpp'),
-        ('	paintBg(p, e->rect(), paintOver);', '''	if (property("sandSettingsRow").toBool()) {
-		p.fillRect(e->rect(), paintOver ? st::windowBgOver->c : st::windowBg->c);
-		if (const auto outer = parentWidget()) {
-			const auto next = outer->childAt(x() + width() / 2, y() + height());
-			if (next && next->property("sandSettingsRow").toBool()) {
-				auto line = st::windowFg->c;
-				line.setAlpha(22);
-				p.fillRect(style::ConvertScale(48), height() - 1,
-					width() - style::ConvertScale(64), 1, line);
-			}
+        ('#include "ui/widgets/buttons.h"', '''#include "ui/widgets/buttons.h"
+#include "ui/style/style_core_scale.h"
+#include "styles/palette.h"
+#include <QtGui/QPainterPath>'''),
+        ('	paintBg(p, e->rect(), paintOver);\n\n	paintRipple(p, 0, 0);',
+         '''	if (property("sandSettingsRow").toBool()) {
+		p.fillRect(e->rect(), st::windowBg->c);
+		p.save();
+		p.setRenderHint(QPainter::Antialiasing);
+		const auto pad = style::ConvertScale(6);
+		const auto radius = style::ConvertScale(11);
+		auto path = QPainterPath();
+		path.addRoundedRect(QRectF(rect().adjusted(pad, 1, -pad, -1)), radius, radius);
+		if (paintOver) {
+			p.fillPath(path, st::windowBgOver->c);
 		}
+		p.setClipPath(path, Qt::IntersectClip);
+		paintRipple(p, 0, 0);
+		p.restore();
 	} else {
 		paintBg(p, e->rect(), paintOver);
-	}'''),
-        ('#include "ui/style/style_core_scale.h"', '#include "ui/style/style_core_scale.h"\n#include "styles/palette.h"'))
+		paintRipple(p, 0, 0);
+	}'''))
+
+
+def appearance(S, edit):
+    edit(S('settings/sections/settings_main.cpp'),
+        ('u"themes"_q, u"appearance"_q, u"stickers"_q', 'u"stickers"_q'))
+    edit(S('ui/effects/sand_nav.cpp'),
+        ('#include "ui/effects/sand_nav.h"', '#include "ui/effects/sand_nav.h"\n#include "lang/lang_keys.h"'),
+        ('Word("Chats and themes", "Чаты и темы")', 'tr::lng_settings_section_chat_settings(tr::now)'))
+
+    chat = S('settings/sections/settings_chat.cpp')
+    src = Path(chat).read_text(encoding='utf-8')
+    def span(first, after):
+        start = src.index(first)
+        return src[start:src.index(after, start)]
+    edit(chat,
+        ('	BuildThemeOptionsSection(builder);\n', ''),
+        ('	BuildCloudThemesSection(builder);\n', ''),
+        (span('void BuildThemeSettingsSection(', '	builder.add([controller](const WidgetContext'),
+         '''void BuildThemeSettingsSection(SectionBuilder &builder) {
+	const auto controller = builder.controller();
+	builder.addSkip(st::settingsPrivacySkip);
+'''),
+        (span('	builder.add(nullptr, [] {\n		return SearchEntry{\n			.id = u"chat/auto-night-mode"',
+              '	builder.add(nullptr, [] {\n		return SearchEntry{\n			.id = u"chat/font"'), ''),
+        (span('	void fillTopBarMenu(', 'private:'), ''),
+        (span('void Chat::fillTopBarMenu(', 'void Chat::setupContent()'), ''),
+        (span('	const auto themeLifetime = container->', '	fontButton->setClickedCallback'), ''),
+        (span('		// Not container->lifetime():', '		controller->show(\n			Box(Ui::ChooseFontBox'),
+         '''		const auto generateBg = [] {
+			const auto size = st::boxWidth;
+			const auto ratio = style::DevicePixelRatio();
+			auto result = QImage(QSize(size, size) * ratio,
+				QImage::Format_ARGB32_Premultiplied);
+			result.fill(Qt::transparent);
+			auto p = QPainter(&result);
+			p.scale(ratio, ratio);
+			Ui::Sand::PaintDialogPreview(p, QRect(0, 0, size, size));
+			p.end();
+			return result;
+		};
+'''))
+
+    # Change only the wallpaper pass. Preserve bubble colours and masks.
+    for name, args in {
+        'settings/sections/settings_chat': None,
+        'boxes/album_order_box': 'p, panel->rect()',
+        'boxes/peers/bot_intro_preview': 'p, rect()',
+        'boxes/peers/edit_peer_color_box': 'p, rect()',
+        'boxes/reactions_settings_box': 'q, QRect(QPoint(), island.size())',
+        'inline_bots/inline_bot_confirm_prepared': 'p, rect()',
+        'settings/business/settings_chat_intro': 'p, rect()',
+        'settings/settings_privacy_controllers': 'p, widget->rect()',
+        'settings/business/settings_shortcut_messages': 'p, outer->rect()',
+    }.items():
+        path = S(name + '.cpp')
+        source = Path(path).read_text(encoding='utf-8')
+        include = '#include "' + name + '.h"'
+        edit(path, (include, include + '\n#include "ui/effects/sand_glass.h"'))
+        if not args:
+            continue
+        start = source.index('Window::SectionWidget::PaintBackground(')
+        end = source.index(';', start) + 1
+        paint = f'Ui::Sand::PaintDialogPreview({args});'
+        if name == 'settings/settings_privacy_controllers':
+            end = source.index('auto p = QPainter(widget);', end) + len('auto p = QPainter(widget);')
+            paint = 'auto p = QPainter(widget);\n		' + paint
+        elif name == 'settings/business/settings_shortcut_messages':
+            paint = 'auto p = QPainter(outer);\n	p.setClipRect(clip);\n	' + paint
+        edit(path, (source[start:end], paint))
 
 
 def language(S, edit):
@@ -208,6 +235,7 @@ def language(S, edit):
         ('u"Нужны права админа в канале @%1."_q.arg(loader->username)',
          'Ui::Sand::Word("Admin rights in @%1 are required.", "Нужны права админа в канале @%1.").arg(loader->username)'))
     catalog = json.loads(Path(__file__).with_name('uk.json').read_text(encoding='utf-8'))
+    catalog.update({"d": ("д", ""), "h": ("г", "")})
     pairs = []
     for label, (uk, key) in catalog.items():
         if sorted(re.findall(r'%[0-9]+', label)) != sorted(re.findall(r'%[0-9]+', uk)):

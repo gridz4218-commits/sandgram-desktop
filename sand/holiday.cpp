@@ -84,25 +84,24 @@ constexpr auto kMaxPeople = 50;
 		: many);
 }
 
-[[nodiscard]] QString LeftText() {
-	const auto left = std::max(
-		QDateTime::currentDateTime().secsTo(Midnight()),
-		qint64(0));
-	const auto days = int(left / 86400);
-	const auto hours = int(left % 86400 / 3600);
-	const auto minutes = int(left % 3600 / 60);
-	const auto part = [](int value, const char *en, const QString &ru) {
-		return QString::number(value) + ' ' + Word(en, ru.toUtf8().constData());
-	};
-	const auto h = part(hours, "h", Form(hours, "час", "часа", "часов"));
-	if (days > 0) {
-		return part(days, "d", Form(days, "день", "дня", "дней")) + ' ' + h;
+[[nodiscard]] qint64 Remaining() {
+	return std::max(qint64(0),
+		(QDateTime::currentDateTime().msecsTo(Midnight()) + 999) / 1000);
+}
+
+[[nodiscard]] QString TimerText(qint64 seconds, bool compact) {
+	const auto days = int(seconds / 86400);
+	const auto hours = int(seconds / 3600 % 24);
+	const auto time = QTime(hours, int(seconds / 60 % 60), int(seconds % 60));
+	const auto day = days
+		? QString::number(days) + Word("d", "д") + QLatin1Char(' ')
+		: QString();
+	if (!compact) {
+		return day + time.toString(u"HH:mm:ss"_q);
+	} else if (days) {
+		return day + QString::number(hours) + Word("h", "ч");
 	}
-	const auto m = part(
-		minutes,
-		"min",
-		Form(minutes, "минута", "минуты", "минут"));
-	return (hours > 0) ? (h + ' ' + m) : m;
+	return time.toString(seconds < 60 ? u"mm:ss"_q : u"HH:mm"_q);
 }
 
 class Picture final : public Ui::RpWidget {
@@ -814,75 +813,107 @@ void MenuBox(
 	box->addButton(tr::lng_close(), [=] { box->closeBox(); });
 }
 
-class Countdown final : public Ui::RpWidget {
+class ClockFace final : public Ui::RpWidget {
+public:
+	explicit ClockFace(QWidget *parent) : RpWidget(parent) {
+		_timer.setCallback([=] {
+			update();
+			if (!Remaining()) {
+				_timer.cancel();
+			}
+		});
+		_timer.callEach(1000);
+	}
+
+protected:
+	int resizeGetHeight(int) override {
+		return Px(168);
+	}
+	void paintEvent(QPaintEvent *) override {
+		auto p = QPainter(this);
+		auto hq = PainterHighQualityEnabler(p);
+		const auto side = Px(92);
+		Ui::Sand::PaintForm(p, QRect((width() - side) / 2, 0, side, side),
+			Ui::Sand::kTreeForm);
+		const auto left = Remaining();
+		p.setPen(Ui::Sand::Fg());
+		p.setFont(Font(left ? 24 : 17, true));
+		p.drawText(QRect(0, side, width(), Px(40)), Qt::AlignCenter,
+			left ? TimerText(left, false) : Word("Happy New Year!", "С Новым годом!"));
+		p.setPen(Ui::Sand::Sub());
+		p.setFont(Font(13, false));
+		p.drawText(QRect(0, side + Px(40), width(), Px(24)), Qt::AlignCenter,
+			Midnight().toString(u"dd.MM.yyyy  HH:mm"_q));
+	}
+
+private:
+	base::Timer _timer;
+};
+
+void CountdownBox(
+		not_null<Ui::GenericBox*> box,
+		not_null<Window::SessionController*> controller) {
+	box->setTitle(rpl::single(Word("Till the New Year", "До Нового года")));
+	box->addRow(object_ptr<ClockFace>(box));
+	box->addButton(rpl::single(Word("New Year", "Новый год")), [=] {
+		ShowMenu(controller);
+	});
+	box->addButton(tr::lng_close(), [=] { box->closeBox(); });
+}
+
+class Countdown final : public Ui::AbstractButton {
 public:
 	Countdown(
 		not_null<QWidget*> parent,
 		not_null<Window::SessionController*> controller,
 		Fn<void()> changed)
-	: RpWidget(parent)
-	, _controller(controller) {
-		resize(width(), Px(70) + 2 * Ui::Sand::Gap());
+	: AbstractButton(parent)
+	, _text(TimerText(Remaining(), true)) {
+		resize(Px(44), Px(60));
 		setCursor(style::cur_pointer);
-		setAccessibleName(Word("New Year", "Новый год"));
-		show();
+		setAccessibleName(Word("Till the New Year", "До Нового года"));
+		setClickedCallback([=] { controller->show(Box(CountdownBox, controller)); });
 		_timer.setCallback([=] {
-			if (!Before() && !isHidden()) {
-				hide();
+			const auto left = Remaining();
+			if (!Before() || !left) {
 				_timer.cancel();
+				hide();
 				changed();
+				return;
 			}
-			update();
+			const auto text = TimerText(left, true);
+			if (_text != text) {
+				_text = text;
+				update();
+			}
 		});
-		_timer.callEach(15000);
+		_timer.callEach(1000);
 	}
 
 protected:
-	void paintEvent(QPaintEvent *e) override {
-		auto p = QPainter(this);
-		p.setRenderHint(QPainter::Antialiasing);
-		const auto area = QRect(
-			Px(6),
-			Px(2),
-			width() - Px(12) - Ui::Sand::Gap(),
-			Px(52));
-		Ui::Sand::PaintPanel(p, area, Ui::Sand::Panel());
-		const auto side = Px(42);
-		const auto narrow = area.width() < Px(130);
-		const auto circle = QRect(
-			narrow ? (area.x() + (area.width() - side) / 2) : (area.x() + Px(6)),
-			area.y() + (area.height() - side) / 2,
-			side,
-			side);
-		Ui::Sand::PaintForm(p, circle, Ui::Sand::kTreeForm);
-		if (narrow) {
-			return;
-		}
-		const auto left = circle.x() + side + Px(8);
-		const auto wide = area.x() + area.width() - Px(12) - left;
-		p.setPen(Ui::Sand::Sub());
-		p.setFont(Font(12, false));
-		p.drawText(
-			QRect(left, area.y() + Px(8), wide, Px(17)),
-			Qt::AlignLeft | Qt::AlignVCenter,
-			Word("Till the New Year", "До Нового года"));
-		p.setPen(Ui::Sand::Fg());
-		p.setFont(Font(14, true));
-		p.drawText(
-			QRect(left, area.y() + Px(25), wide, Px(20)),
-			Qt::AlignLeft | Qt::AlignVCenter,
-			LeftText());
+	void onStateChanged(State, StateChangeSource) override {
+		update();
 	}
-	void mouseReleaseEvent(QMouseEvent *e) override {
-		if (e->button() == Qt::LeftButton && rect().contains(e->pos())) {
-			ShowMenu(_controller);
+	void paintEvent(QPaintEvent *) override {
+		auto p = QPainter(this);
+		auto hq = PainterHighQualityEnabler(p);
+		if (isOver() || isDown()) {
+			Ui::Sand::PaintPanel(p, rect().adjusted(0, 1, 0, -1), Ui::Sand::Panel());
 		}
+		const auto side = std::min(width(), Px(40));
+		Ui::Sand::PaintForm(p, QRect((width() - side) / 2, Px(1), side, side),
+			Ui::Sand::kTreeForm);
+		p.setPen(Ui::Sand::Fg());
+		p.setFont(Font(10, true));
+		if (p.fontMetrics().horizontalAdvance(_text) > width() - Px(2)) {
+			p.setFont(Font(9, true));
+		}
+		p.drawText(QRect(0, Px(40), width(), Px(16)), Qt::AlignCenter, _text);
 	}
 
 private:
-	const not_null<Window::SessionController*> _controller;
+	QString _text;
 	base::Timer _timer;
-
 };
 
 } // namespace

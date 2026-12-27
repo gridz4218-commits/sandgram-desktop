@@ -35,17 +35,37 @@ def apply(root, S, edit):
 	const auto light = builder.addButton({
 """),
         ('#include "ui/effects/sand.h"\n', '#include "ui/effects/sand.h"\n#include "ui/effects/sand_newyear.h"\n'))
-    # Lamps around the chats and the time that is left.
-    edit(S('dialogs/dialogs_widget.h'),
-        ('	base::unique_qptr<Ui::RpWidget> _sandPlayer;\n', '	base::unique_qptr<Ui::RpWidget> _sandPlayer;\n	base::unique_qptr<Ui::RpWidget> _sandCountdown;\n'))
+    # Keep the garland on the chat list. The clock sits above the mod button.
     edit(S('dialogs/dialogs_widget.cpp'),
-        ('#include "ui/effects/sand_player.h"\n', '#include "ui/effects/sand_player.h"\n#include "ui/effects/sand_holiday.h"\n#include "ui/effects/sand_newyear.h"\n'),
-        ('		Ui::Sand::RoundPanel(this);\n', '		Ui::Sand::RoundPanel(this);\n		SandNewYear::Garland(this);\n'),
-        ('		_sandPlayer = SandPlayer::CreateBar(', """		_sandCountdown = SandHoliday::CreateCountdown(this, controller, [=] {
-			crl::on_main(this, [=] { updateControlsGeometry(); });
-		});
-		_sandPlayer = SandPlayer::CreateBar("""),
-        ('	putBottomButton(_sandPlayer);\n', '	putBottomButton(_sandCountdown);\n	putBottomButton(_sandPlayer);\n'))
+        ('#include "ui/effects/sand_player.h"\n', '#include "ui/effects/sand_player.h"\n#include "ui/effects/sand_newyear.h"\n'),
+        ('		Ui::Sand::RoundPanel(this);\n', '		Ui::Sand::RoundPanel(this);\n		SandNewYear::Garland(this);\n'))
+    edit(S('window/window_filters_menu.cpp'),
+        ('#include "window/window_filters_menu.h"', '''#include "window/window_filters_menu.h"
+#include "ui/effects/sand_holiday.h"
+#include "ui/effects/sand_newyear.h"
+#include <QtCore/QDate>'''),
+        ('	_parent->heightValue(\n', '''	const auto clockOwner = _outer.lifetime().make_state<
+		base::unique_qptr<Ui::RpWidget>
+	>(SandHoliday::CreateCountdown(&_outer, _session, [=] {
+		_scroll.resize(_scroll.width(), std::max(0, _menu.y() - _scroll.y()));
+	}));
+	_parent->heightValue(
+'''),
+        ('''		_scroll.setGeometry(
+			{ left, top, circle, std::max(menuTop - top, 0) });''',
+         '''		auto limit = menuTop;
+		if (const auto clock = clockOwner->get()) {
+			const auto h = clock->height();
+			const auto visible = menuTop - top >= h + st::windowFiltersButtonIconsOnly.minHeight
+				&& SandNewYear::Season() && QDate::currentDate().month() == 12;
+			if (visible) {
+				limit -= h;
+				clock->setGeometry(left, limit, circle, h);
+			}
+			clock->setVisible(visible);
+		}
+		_scroll.setGeometry(
+			{ left, top, circle, std::max(limit - top, 0) });'''))
     # Snow lies on the messages.
     edit(S('history/view/history_view_message.cpp'),
         ('#include "ui/effects/sand_picture.h"\n', '#include "ui/effects/sand_picture.h"\n#include "ui/effects/sand_newyear.h"\n'),
