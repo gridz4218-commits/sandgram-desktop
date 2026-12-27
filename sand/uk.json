@@ -1,0 +1,774 @@
+{
+  "%1 is out": [
+    "Вийшла %1",
+    ""
+  ],
+  "%1 is ready": [
+    "Версія %1 готова",
+    ""
+  ],
+  "%1 min": [
+    "%1 хв",
+    ""
+  ],
+  "5 seconds to undo sending": [
+    "Скасування надсилання за 5 секунд",
+    ""
+  ],
+  "A word, up to 16 letters": [
+    "Слово до 16 літер",
+    ""
+  ],
+  "Account": [
+    "Обліковий запис",
+    "lng_settings_my_account"
+  ],
+  "Add": [
+    "Додати",
+    "lng_settings_birthday_add"
+  ],
+  "Added to your music. It is seen in your profile.": [
+    "Додано до вашої музики. Трек видно в профілі.",
+    ""
+  ],
+  "Admin panel": [
+    "Панель адміністратора",
+    ""
+  ],
+  "Admins of the channel": [
+    "Адміністратори каналу",
+    ""
+  ],
+  "Again": [
+    "Спробувати ще",
+    ""
+  ],
+  "All badges": [
+    "Усі значки",
+    ""
+  ],
+  "Another badge: link to a pack and Enter": [
+    "Інший значок — вставте посилання на набір і натисніть Enter",
+    ""
+  ],
+  "Around the photo": [
+    "Навколо фото",
+    ""
+  ],
+  "Audio": [
+    "Аудіо",
+    "lng_attach_audio"
+  ],
+  "Auto (by chat)": [
+    "Автоматично для чату",
+    ""
+  ],
+  "Background shape": [
+    "Фігура на фоні",
+    ""
+  ],
+  "Badge taken: ": [
+    "Значок знято: ",
+    ""
+  ],
+  "Badge: ": [
+    "Значок: ",
+    ""
+  ],
+  "Black": [
+    "Чорна",
+    ""
+  ],
+  "Black hole": [
+    "Чорна діра",
+    ""
+  ],
+  "Bug reports": [
+    "Звіти про помилки",
+    ""
+  ],
+  "Calls": [
+    "Дзвінки",
+    "lng_menu_calls"
+  ],
+  "Caption": [
+    "Підпис",
+    "lng_photo_caption"
+  ],
+  "Change the badge": [
+    "Змінити значок",
+    ""
+  ],
+  "Chat list": [
+    "Список чатів",
+    ""
+  ],
+  "Chats": [
+    "Чати",
+    "lng_export_state_chats"
+  ],
+  "Chats and themes": [
+    "Чати й теми",
+    "lng_settings_section_chat_settings"
+  ],
+  "Check": [
+    "Перевірити",
+    ""
+  ],
+  "Choose a track": [
+    "Вибрати трек",
+    ""
+  ],
+  "Contacts": [
+    "Контакти",
+    "lng_menu_contacts"
+  ],
+  "Copy": [
+    "Копіювати",
+    "lng_group_invite_context_copy"
+  ],
+  "Copy the ID": [
+    "Скопіювати ID",
+    ""
+  ],
+  "Could not save": [
+    "Не вдалося зберегти",
+    ""
+  ],
+  "Data and memory": [
+    "Дані та пам’ять",
+    "lng_settings_advanced"
+  ],
+  "Delivered": [
+    "Доставлено",
+    ""
+  ],
+  "Did not work": [
+    "Не вдалося",
+    ""
+  ],
+  "Done": [
+    "Готово",
+    "lng_box_done"
+  ],
+  "Done, now everyone sees the badges": [
+    "Готово, тепер значки бачать усі",
+    ""
+  ],
+  "Downloads": [
+    "Завантаження",
+    "lng_downloads_section"
+  ],
+  "Eclipse": [
+    "Затемнення",
+    ""
+  ],
+  "Everyone who has Sandgram sees it once, within 15 minutes.": [
+    "Кожен користувач Sandgram побачить це один раз протягом 15 хвилин.",
+    ""
+  ],
+  "Everyone with Sandgram": [
+    "Усі користувачі Sandgram",
+    ""
+  ],
+  "Everything else": [
+    "Інші налаштування",
+    "lng_menu_settings"
+  ],
+  "Files": [
+    "Файли",
+    "lng_media_type_files"
+  ],
+  "Fix the keyboard layout": [
+    "Виправляти розкладку клавіатури",
+    ""
+  ],
+  "Fix: ": [
+    "Виправити: ",
+    ""
+  ],
+  "Flower": [
+    "Квітка",
+    ""
+  ],
+  "Flying sand": [
+    "Летючий пісок",
+    ""
+  ],
+  "Folders": [
+    "Папки",
+    "lng_settings_section_filters"
+  ],
+  "Folders. Nothing is chosen: all chats are quiet.": [
+    "Якщо не вибрати жодної папки, усі чати будуть без звуку.",
+    ""
+  ],
+  "For everyone: ": [
+    "Для всіх: ",
+    ""
+  ],
+  "Forever": [
+    "Назавжди",
+    "lng_star_ref_duration_forever"
+  ],
+  "Forever or for a time": [
+    "Назавжди або на певний час",
+    ""
+  ],
+  "From": [
+    "Від",
+    "lng_credits_box_history_entry_peer_in"
+  ],
+  "From the chat": [
+    "Із чату",
+    ""
+  ],
+  "Funnel": [
+    "Вир",
+    ""
+  ],
+  "Galaxy": [
+    "Галактика",
+    ""
+  ],
+  "Get a version earlier": [
+    "Отримати версію раніше",
+    ""
+  ],
+  "GitHub does not answer": [
+    "GitHub не відповідає",
+    ""
+  ],
+  "Give": [
+    "Надати",
+    ""
+  ],
+  "Give a badge": [
+    "Надати значок",
+    ""
+  ],
+  "Got it": [
+    "Зрозуміло",
+    "lng_archive_hint_button"
+  ],
+  "Graphite": [
+    "Графітова",
+    ""
+  ],
+  "Helpers": [
+    "Помічники",
+    ""
+  ],
+  "Hidden. Ctrl + Shift + H to come back": [
+    "Приховано. Натисніть Ctrl + Shift + H, щоб повернутися",
+    ""
+  ],
+  "Hide everything": [
+    "Приховати все",
+    ""
+  ],
+  "Hide my phone number": [
+    "Приховати мій номер телефону",
+    ""
+  ],
+  "Hide names and photos": [
+    "Приховати імена й фото",
+    ""
+  ],
+  "ID": [
+    "ID",
+    ""
+  ],
+  "ID or @username": [
+    "ID або @username",
+    ""
+  ],
+  "Interface size": [
+    "Масштаб інтерфейсу",
+    ""
+  ],
+  "Journal": [
+    "Журнал",
+    ""
+  ],
+  "Knot": [
+    "Вузол",
+    ""
+  ],
+  "Light around photos": [
+    "Сяйво навколо фото",
+    ""
+  ],
+  "Loading, %1%": [
+    "Завантаження, %1%",
+    ""
+  ],
+  "Loading...": [
+    "Завантаження…",
+    "lng_contacts_loading"
+  ],
+  "Looking for updates": [
+    "Пошук оновлень",
+    ""
+  ],
+  "Make a picture": [
+    "Створити зображення",
+    ""
+  ],
+  "Message for everyone": [
+    "Повідомлення для всіх",
+    ""
+  ],
+  "Messages with #sandgrambug": [
+    "Повідомлення з #sandgrambug",
+    ""
+  ],
+  "Month": [
+    "Місяць",
+    "lng_date_input_month"
+  ],
+  "My music": [
+    "Моя музика",
+    ""
+  ],
+  "My profile": [
+    "Мій профіль",
+    ""
+  ],
+  "Name, ID or caption": [
+    "Ім’я, ID або підпис",
+    ""
+  ],
+  "New channel": [
+    "Новий канал",
+    ""
+  ],
+  "New group": [
+    "Нова група",
+    ""
+  ],
+  "New story": [
+    "Нова історія",
+    ""
+  ],
+  "New tester: ": [
+    "Новий тестувальник: ",
+    ""
+  ],
+  "No stories, no similar channels": [
+    "Сховати історії та схожі канали",
+    ""
+  ],
+  "Nobody yet": [
+    "Поки нікого",
+    ""
+  ],
+  "Not a tester: ": [
+    "Не тестувальник: ",
+    ""
+  ],
+  "Nothing": [
+    "Нічого",
+    ""
+  ],
+  "Nothing plays": [
+    "Нічого не грає",
+    ""
+  ],
+  "Nothing yet": [
+    "Поки порожньо",
+    ""
+  ],
+  "Notifications": [
+    "Сповіщення",
+    "lng_settings_section_notify"
+  ],
+  "Of every version": [
+    "Кожної версії",
+    ""
+  ],
+  "Only you see the badges now. One press makes a public channel for them, and everyone with Sandgram sees them.": [
+    "Зараз значки бачите лише ви. Одне натискання створить публічний канал, і їх побачать усі користувачі Sandgram.",
+    ""
+  ],
+  "Own": [
+    "Власна",
+    ""
+  ],
+  "Own picture made of sand": [
+    "Власне зображення з піску",
+    ""
+  ],
+  "Own shape for every chat": [
+    "Окрема фігура для кожного чату",
+    ""
+  ],
+  "Own text made of sand": [
+    "Власний напис із піску",
+    ""
+  ],
+  "Photo crumbles on click": [
+    "Фото розсипається від натискання",
+    ""
+  ],
+  "Photos": [
+    "Фото",
+    "lng_media_type_photos"
+  ],
+  "Picture of messages": [
+    "Зображення з повідомлень",
+    ""
+  ],
+  "Planet": [
+    "Планета",
+    ""
+  ],
+  "Player": [
+    "Програвач",
+    ""
+  ],
+  "Press \"Show to everyone\" first": [
+    "Спершу натисніть «Показати всім»",
+    ""
+  ],
+  "Press the plus on a track and it will be here.": [
+    "Натисніть плюс біля треку, і він з’явиться тут.",
+    ""
+  ],
+  "Privacy": [
+    "Приватність",
+    "lng_settings_section_privacy"
+  ],
+  "Profile": [
+    "Профіль",
+    "lng_settings_color_tab_profile"
+  ],
+  "Queue": [
+    "Черга",
+    ""
+  ],
+  "Quiet hours": [
+    "Тихі години",
+    ""
+  ],
+  "React to mouse and scroll": [
+    "Реакція на мишу й прокручування",
+    ""
+  ],
+  "Read": [
+    "Прочитано",
+    "lng_settings_quick_dialog_action_read"
+  ],
+  "Report a problem": [
+    "Повідомити про проблему",
+    ""
+  ],
+  "Restart": [
+    "Перезапустити",
+    "lng_settings_restart_now"
+  ],
+  "Ring": [
+    "Кільце",
+    ""
+  ],
+  "Sand": [
+    "Пісок",
+    ""
+  ],
+  "Sand from buttons": [
+    "Пісок із кнопок",
+    ""
+  ],
+  "Sandgram 0.10 by woyd": [
+    "Sandgram 0.10 від woyd",
+    ""
+  ],
+  "Sandgram badge": [
+    "Значок Sandgram",
+    ""
+  ],
+  "Sandgram badge: %1": [
+    "Значок Sandgram: %1",
+    ""
+  ],
+  "Sandgram developer": [
+    "Розробник Sandgram",
+    ""
+  ],
+  "Save": [
+    "Зберегти",
+    "lng_settings_save"
+  ],
+  "Save the picture": [
+    "Зберегти зображення",
+    ""
+  ],
+  "Saved": [
+    "Збережене",
+    "lng_saved_messages"
+  ],
+  "Saved here. The others will see it when the channel is ready.": [
+    "Збережено локально. Інші побачать це, коли канал буде готовий.",
+    ""
+  ],
+  "Search, change, take": [
+    "Знайти, змінити, зняти",
+    ""
+  ],
+  "Send": [
+    "Надіслати",
+    "lng_send_button"
+  ],
+  "Sending...": [
+    "Надсилання…",
+    ""
+  ],
+  "Sent": [
+    "Надіслано",
+    "lng_sr_chat_sent"
+  ],
+  "Settings": [
+    "Налаштування",
+    "lng_menu_settings"
+  ],
+  "Show to everyone": [
+    "Показати всім",
+    ""
+  ],
+  "Sleep timer": [
+    "Таймер сну",
+    ""
+  ],
+  "Sort downloads by folders": [
+    "Сортувати завантаження за папками",
+    ""
+  ],
+  "Sound and camera": [
+    "Звук і камера",
+    ""
+  ],
+  "Sparks while typing": [
+    "Іскри під час набору",
+    ""
+  ],
+  "Stories disappear after a restart. A weak computer gets less sand.": [
+    "Історії зникнуть після перезапуску. На слабких комп’ютерах буде менше піску.",
+    ""
+  ],
+  "Story": [
+    "Історія",
+    "lng_in_dlg_story"
+  ],
+  "Take": [
+    "Зняти",
+    ""
+  ],
+  "Telegram does not allow stories here now": [
+    "Зараз Telegram не дозволяє публікувати тут історії",
+    ""
+  ],
+  "Telegram refused: ": [
+    "Telegram відхилив запит: ",
+    ""
+  ],
+  "Testers": [
+    "Тестувальники",
+    ""
+  ],
+  "Text": [
+    "Текст",
+    "lng_notification_show_text"
+  ],
+  "Text made of sand": [
+    "Напис із піску",
+    ""
+  ],
+  "The ID is copied": [
+    "ID скопійовано",
+    ""
+  ],
+  "The latest version": [
+    "Найновіша версія",
+    ""
+  ],
+  "The picture is copied": [
+    "Зображення скопійовано",
+    ""
+  ],
+  "The queue is empty.": [
+    "Черга порожня.",
+    ""
+  ],
+  "There is no such pack.": [
+    "Такого набору немає.",
+    ""
+  ],
+  "There is only one account here": [
+    "Додано лише один обліковий запис",
+    ""
+  ],
+  "They get versions marked as a pre-release on GitHub.": [
+    "Вони отримують версії з позначкою pre-release на GitHub.",
+    ""
+  ],
+  "Three lines": [
+    "Три рядки",
+    ""
+  ],
+  "Time and folders": [
+    "Час і папки",
+    ""
+  ],
+  "Today": [
+    "Сьогодні",
+    ""
+  ],
+  "Too much for one picture": [
+    "Забагато для одного зображення",
+    ""
+  ],
+  "Total: ": [
+    "Усього: ",
+    ""
+  ],
+  "Undo": [
+    "Скасувати",
+    "lng_emoji_status_undo"
+  ],
+  "Unknown artist": [
+    "Невідомий виконавець",
+    ""
+  ],
+  "Unknown track": [
+    "Невідомий трек",
+    ""
+  ],
+  "Until": [
+    "До",
+    "lng_gift_until"
+  ],
+  "Update": [
+    "Оновлення",
+    "lng_menu_update"
+  ],
+  "Useful": [
+    "Корисне",
+    ""
+  ],
+  "Video": [
+    "Відео",
+    "lng_media_video"
+  ],
+  "Waiting for an answer": [
+    "Чекають відповіді",
+    ""
+  ],
+  "Weak computer": [
+    "Слабкий комп’ютер",
+    ""
+  ],
+  "Week": [
+    "Тиждень",
+    ""
+  ],
+  "What flies from the letters": [
+    "Ефект під час набору",
+    ""
+  ],
+  "White": [
+    "Біла",
+    ""
+  ],
+  "Who is it?": [
+    "Кому надати?",
+    ""
+  ],
+  "Who, whom and when": [
+    "Хто, кому й коли",
+    ""
+  ],
+  "Winter": [
+    "Зимовий режим",
+    ""
+  ],
+  "Year": [
+    "Рік",
+    "lng_date_input_year"
+  ],
+  "Yesterday": [
+    "Учора",
+    ""
+  ],
+  "You have answered everyone.": [
+    "Ви відповіли всім.",
+    ""
+  ],
+  "a lot of snow": [
+    "сильний сніг",
+    ""
+  ],
+  "ended": [
+    "термін минув",
+    ""
+  ],
+  "no caption": [
+    "без підпису",
+    ""
+  ],
+  "no username": [
+    "без імені користувача",
+    ""
+  ],
+  "off": [
+    "вимкнено",
+    ""
+  ],
+  "sand": [
+    "пісок",
+    ""
+  ],
+  "snow": [
+    "сніг",
+    ""
+  ],
+  "snowflakes": [
+    "сніжинки",
+    ""
+  ],
+  "some snow": [
+    "легкий сніг",
+    ""
+  ],
+  "till ": [
+    "до ",
+    ""
+  ],
+  "waiting %1 d": [
+    "чекає %1 д",
+    ""
+  ],
+  "waiting %1 h": [
+    "чекає %1 год",
+    ""
+  ],
+  "waiting %1 min": [
+    "чекає %1 хв",
+    ""
+  ],
+  "Admin rights in @%1 are required.": [
+    "Потрібні права адміністратора каналу @%1.",
+    ""
+  ],
+  "Only hides your number on this device. Visibility to others is controlled in Telegram privacy settings.": [
+    "Приховує номер лише на цьому пристрої. Видимість для інших визначають налаштування приватності Telegram.",
+    ""
+  ],
+  "Appearance and effects": [
+    "Оформлення та ефекти",
+    ""
+  ],
+  "Privacy on this device": [
+    "Приватність на цьому пристрої",
+    ""
+  ]
+}

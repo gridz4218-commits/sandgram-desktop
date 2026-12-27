@@ -3,6 +3,7 @@ import os, re, shutil, sys
 
 import brand
 import eight
+import eleven
 import nine
 import ten
 import logo
@@ -383,4 +384,5 @@ tools.apply(root, S, edit)
 eight.apply(root, S, edit)
 nine.apply(root, S, edit)
 ten.apply(root, S, edit)
+eleven.apply(root, S, edit)
 print('Sandgram applied, colors:', len(used), 'of', len(colors))
