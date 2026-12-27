@@ -6,6 +6,7 @@ import eight
 import eleven
 import nine
 import ten
+import twelve
 import logo
 import look
 import more
@@ -385,4 +386,5 @@ eight.apply(root, S, edit)
 nine.apply(root, S, edit)
 ten.apply(root, S, edit)
 eleven.apply(root, S, edit)
+twelve.apply(S, edit)
 print('Sandgram applied, colors:', len(used), 'of', len(colors))
