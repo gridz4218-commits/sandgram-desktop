@@ -62,6 +62,9 @@ if (-not $p.HasExited) {
 if (-not $p.HasExited) { Stop-Process $p; $p.WaitForExit() }
 New-NetFirewallRule -DisplayName sgdemo -Direction Outbound -Program (Resolve-Path $Exe).Path -Action Block | Out-Null
 $env:SANDGRAM_DEMO = '1'
+New-Item -Force 'HKCU:\Software\woyd\Sandgram' | Out-Null
+# Four threads would be a weak computer, the pictures are made as on a usual one.
+New-ItemProperty -Force 'HKCU:\Software\woyd\Sandgram' -Name weak -Value 'false' -PropertyType String | Out-Null
 New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\sgdemo" | Out-Null
 $chats = Start-Process $ff -NoNewWindow -PassThru -ArgumentList '-y', '-loglevel', 'error', '-f', 'gdigrab', '-framerate', '30', '-draw_mouse', '1', '-offset_x', '8', '-offset_y', '2', '-video_size', '984x690', '-i', 'desktop', '-t', '135', '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '14', '-pix_fmt', 'yuv420p', (Join-Path $Out 'chats.mp4')
 $p = Start-Process $Exe -ArgumentList '-workdir', "$env:RUNNER_TEMP\sgdemo\" -PassThru
@@ -139,6 +142,30 @@ if (-not $p.HasExited) {
   [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 1
   $p.Refresh(); "demo alive: $(-not $p.HasExited), $([int]($p.WorkingSet64 / 1MB)) MB, processor $([int]$p.TotalProcessorTime.TotalSeconds) s"
 }
+# The panel of the author, the numbers there are invented.
+if (-not $p.HasExited) { Stop-Process $p; $p.WaitForExit() }
+$env:SANDGRAM_DESK = '1'
+New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\sgdesk" | Out-Null
+$p = Start-Process $Exe -ArgumentList '-workdir', "$env:RUNNER_TEMP\sgdesk\" -PassThru
+foreach ($i in 1..40) { Start-Sleep 1; $p.Refresh(); if ($p.HasExited) { "desk exited with code $($p.ExitCode)"; break }; if ($p.MainWindowHandle -ne 0) { break } }
+if (-not $p.HasExited) {
+  [void][W]::MoveWindow($p.MainWindowHandle, 0, 0, 1000, 700, $true)
+  [void][W]::SetForegroundWindow($p.MainWindowHandle)
+  Start-Sleep 7; Shot 'desk_main'
+  Tap 165 217; Start-Sleep 1; Shot 'desk_marks'
+  Tap 400 226; Start-Sleep 1; Shot 'desk_person'
+  Tap 400 330; Start-Sleep 1; Shot 'desk_channel'
+  Tap 400 175; foreach ($c in '555'.ToCharArray()) { [System.Windows.Forms.SendKeys]::SendWait([string]$c); Start-Sleep -Milliseconds 60 }
+  Start-Sleep 1; Shot 'desk_search'
+  Tap 165 259; Start-Sleep 1; Shot 'desk_everyone'
+  Tap 165 301; Start-Sleep 1; Shot 'desk_bugs'
+  Tap 165 343; Start-Sleep 1; Shot 'desk_versions'
+  Tap 165 385; Start-Sleep 1; Shot 'desk_team'
+  Tap 165 427; Start-Sleep 1; Shot 'desk_journal'
+  [void][W]::MoveWindow($p.MainWindowHandle, 0, 0, 620, 640, $true); Start-Sleep 2; Shot 'desk_narrow'
+  $p.Refresh(); "desk alive: $(-not $p.HasExited), processor $([int]$p.TotalProcessorTime.TotalSeconds) s"
+}
+$env:SANDGRAM_DESK = ''
 # The same chats in the other themes, with a turning galaxy in the profile.
 if (-not $p.HasExited) { Stop-Process $p; $p.WaitForExit() }
 New-Item -Force 'HKCU:\Software\woyd\Sandgram' | Out-Null
