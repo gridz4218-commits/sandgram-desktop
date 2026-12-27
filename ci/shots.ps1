@@ -73,9 +73,9 @@ if (-not $p.HasExited) {
   foreach ($i in 0..60) { [void][W]::SetCursorPos(480 + $i * 7, 420 - $i * 4); Start-Sleep -Milliseconds 16 }
   Shot 'chat_mouse'
   # The capsule of pinned messages grows into the list.
-  Tap 671 152; Start-Sleep -Milliseconds 90; Shot 'pinned_open'
+  Tap 671 172; Start-Sleep -Milliseconds 90; Shot 'pinned_open'
   Start-Sleep 1; Shot 'pinned_list'
-  Tap 671 244; Start-Sleep -Milliseconds 60; Shot 'pinned_jump'
+  Tap 671 264; Start-Sleep -Milliseconds 60; Shot 'pinned_jump'
   Start-Sleep 2; Shot 'pinned_after'
   Tap 220 288; Start-Sleep -Milliseconds 90; Shot 'chat_change'
   Start-Sleep 2; Shot 'chat_second'
