@@ -83,6 +83,7 @@ if (-not $p.HasExited) {
   Tap 220 288; Start-Sleep -Milliseconds 90; Shot 'chat_change'
   Start-Sleep 2; Shot 'chat_second'
   Tap 220 352; Start-Sleep 3; Tap 220 416; Start-Sleep 3; Shot 'chat_fifth'
+  Tap 220 352; Start-Sleep 2; Tap 671 56; Start-Sleep 3; Shot 'profile_gift'; [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 1
   Tap 220 160; Start-Sleep 2; Tap 640 660
   foreach ($c in 'sandgram'.ToCharArray()) { [System.Windows.Forms.SendKeys]::SendWait([string]$c); Start-Sleep -Milliseconds 110 }
   Shot 'typing'
@@ -96,6 +97,7 @@ if (-not $p.HasExited) {
   Tap 39 112; Start-Sleep 1
   # The profile: the photo falls into sand and opens over the header.
   Tap 671 56; Start-Sleep 2; Shot 'profile'
+  Start-Sleep 1; Shot 'profile_turn'
   Tap 500 132; Start-Sleep -Milliseconds 260; Shot 'profile_sand'
   Start-Sleep 2; Shot 'profile_open'
   Tap 500 180; Start-Sleep 2; Shot 'profile_closed'
@@ -142,6 +144,35 @@ if (-not $p.HasExited) {
   [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 1
   $p.Refresh(); "demo alive: $(-not $p.HasExited), $([int]($p.WorkingSet64 / 1MB)) MB, processor $([int]$p.TotalProcessorTime.TotalSeconds) s"
 }
+# How much of one processor core an open profile takes, before and now.
+function Load($name, $file) {
+  New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\load_$name" | Out-Null
+  $q = Start-Process $file -ArgumentList '-workdir', "$env:RUNNER_TEMP\load_$name\" -PassThru
+  $script:p = $q
+  foreach ($i in 1..40) { Start-Sleep 1; $q.Refresh(); if ($q.HasExited) { "$name exited"; return }; if ($q.MainWindowHandle -ne 0) { break } }
+  [void][W]::MoveWindow($q.MainWindowHandle, 0, 0, 1000, 700, $true)
+  [void][W]::SetForegroundWindow($q.MainWindowHandle)
+  Start-Sleep 6; Tap 220 288; Start-Sleep 12
+  $q.Refresh(); $a = $q.TotalProcessorTime.TotalMilliseconds; Start-Sleep 5; $q.Refresh(); $b = $q.TotalProcessorTime.TotalMilliseconds
+  Tap 671 56; Start-Sleep 1
+  $q.Refresh(); $c = $q.TotalProcessorTime.TotalMilliseconds; Start-Sleep 3; $q.Refresh(); $d = $q.TotalProcessorTime.TotalMilliseconds
+  "LOAD $name chat $([int](($b - $a) / 50))% profile $([int](($d - $c) / 30))%"
+  Shot "load_$name"; Start-Sleep 1; Shot "load_${name}_2"
+  Stop-Process $q; $q.WaitForExit()
+}
+try {
+  if (-not $p.HasExited) { Stop-Process $p; $p.WaitForExit() }
+  Invoke-WebRequest 'https://github.com/sandgram-official/sandgram-desktop/releases/download/v0.12/Sandgram-Windows-v0.12.zip' -OutFile "$env:RUNNER_TEMP\old.zip"
+  Expand-Archive "$env:RUNNER_TEMP\old.zip" "$env:RUNNER_TEMP\old" -Force
+  New-NetFirewallRule -DisplayName sgold -Direction Outbound -Program "$env:RUNNER_TEMP\old\Sandgram.exe" -Action Block | Out-Null
+  Load 'old' "$env:RUNNER_TEMP\old\Sandgram.exe"
+  Load 'new' $Exe
+  # The same with the heaviest snow and the garland.
+  New-Item 'HKCU:\Software\woyd\Sandgram' -Force -ErrorAction SilentlyContinue | Out-Null
+  Set-ItemProperty 'HKCU:\Software\woyd\Sandgram' winter 3
+  Load 'old_snow' "$env:RUNNER_TEMP\old\Sandgram.exe"
+  Load 'new_snow' $Exe
+} catch { "LOAD failed: $_" }
 # The panel of the author, the numbers there are invented.
 if (-not $p.HasExited) { Stop-Process $p; $p.WaitForExit() }
 $env:SANDGRAM_DESK = '1'
