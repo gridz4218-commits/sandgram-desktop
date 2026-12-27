@@ -31,7 +31,7 @@ inline void PaintComposerUnder(
 		QWidget *list,
 		QRect clip) {
 	if (!list || !scroll || list->isHidden() || scroll->isHidden()
-			|| BackdropSource || !list->isVisibleTo(host)) {
+			|| Weak() || BackdropSource || !list->isVisibleTo(host)) {
 		return;
 	}
 	const auto strip = ComposerStrip(host, scroll);
@@ -45,11 +45,15 @@ inline void PaintComposerUnder(
 		return;
 	}
 	// A small buffer softly diffuses the text under the controls.
-	const auto sample = Weak() ? 3 : 2;
-	auto image = QImage(
+	// One picture for all the frames, a new one each time is slow.
+	const auto sample = 2;
+	const auto size = QSize(
 		(part.width() + sample - 1) / sample,
-		(part.height() + sample - 1) / sample,
-		QImage::Format_ARGB32_Premultiplied);
+		(part.height() + sample - 1) / sample);
+	static auto image = QImage();
+	if (image.size() != size) {
+		image = QImage(size, QImage::Format_ARGB32_Premultiplied);
+	}
 	if (image.isNull()) {
 		return;
 	}

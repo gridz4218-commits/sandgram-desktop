@@ -3,6 +3,7 @@ Sandgram: sand effects for a fork of Telegram Desktop.
 License: GPL-3.0-or-later with OpenSSL exception, same as Telegram Desktop.
 */
 #include "ui/effects/sand.h"
+#include "ui/effects/sand_over.h"
 
 #ifndef SAND_TEST
 #include "core/application.h"
@@ -86,6 +87,11 @@ bool &WeakState() {
 	).value(
 		QStringLiteral("weak"),
 		(QThread::idealThreadCount() <= 4)).toBool();
+	return Value;
+}
+
+QElapsedTimer &ScrollClock() {
+	static auto Value = QElapsedTimer();
 	return Value;
 }
 
@@ -631,9 +637,11 @@ private:
 		double turn = 0.;
 		double spin = 0.;
 		QPointF push;
+		double seen = 1.;
 	};
 
 	void step();
+	void paint(QPainter &p, const QRegion &clip);
 	void add(bool anywhere);
 	[[nodiscard]] static double Size(const Flake &flake) {
 		return 1.6 + flake.depth * flake.depth * flake.depth * 9.;
@@ -645,12 +653,14 @@ private:
 			QSizeF(half, half) * 2.).toAlignedRect();
 	}
 
+	SandOver::Layer _layer{ this };
 	std::vector<Flake> _flakes;
 	QTimer _timer;
 	QElapsedTimer _clock;
 	qint64 _last = 0;
 	double _shown = 0.;
-	int _late = 0;
+	double _cost = 0.;
+	int _heavy = 0;
 
 };
 
@@ -661,8 +671,7 @@ Air::Air(QWidget *parent) : QWidget(parent) {
 	setGeometry(parent->rect());
 	parent->installEventFilter(this);
 	_clock.start();
-	// Everything below the snow is painted with it, so thirty frames.
-	_timer.setInterval(WeakState() ? 50 : 33);
+	_timer.setInterval(WeakState() ? 33 : 16);
 	_timer.callOnTimeout(this, [this] { step(); });
 	_timer.start();
 	show();
@@ -725,28 +734,32 @@ void Air::add(bool anywhere) {
 
 void Air::step() {
 	const auto now = _clock.elapsed();
-	const auto real = int(now - _last);
-	const auto passed = std::min(real, 120) / 1000.;
+	const auto passed = std::min(int(now - _last), 120) / 1000.;
 	_last = now;
-
-	// Less frames where the computer can not do more.
-	if (_timer.interval() < 50) {
-		_late = std::clamp(_late + ((real > 50) ? 1 : -1), 0, 90);
-		if (_late == 90) {
-			_timer.setInterval(66);
-		}
-	}
 	if (!window()->isActiveWindow() || !isVisible()) {
 		return;
 	}
+	const auto above = SandOver::Above(this);
+	if (above.contains(rect())
+		&& QRegion(rect()).subtracted(above).isEmpty()) {
+		// A box is opened above, the snow waits below it.
+		return;
+	}
 	const auto level = WinterState();
-	const auto wanted = !Enabled()
+	const auto wanted = (!Enabled() || _heavy >= 40)
 		? 0
 		: std::array{ 0, 34, 70, 130 }[level] / (WeakState() ? 2 : 1);
 	const auto area = width() * height() / 700000.;
 	const auto count = int(wanted * std::clamp(area, 0.5, 1.8));
 	_shown += ((count ? 1. : 0.) - _shown) * std::min(passed * 1.6, 1.);
 	if (!count && _shown < 0.02) {
+		if (_heavy >= 40) {
+			// Too heavy for this computer, no snow till the next start.
+			_flakes.clear();
+			_timer.stop();
+			hide();
+			return;
+		}
 		close();
 		deleteLater();
 		return;
@@ -763,8 +776,12 @@ void Air::step() {
 		+ 5. * std::sin(t * 0.91 + 4.);
 	const auto mouse = QPointF(mapFromGlobal(QCursor::pos()));
 	auto region = QRegion();
+	auto places = std::vector<QRect>();
+	places.reserve(_flakes.size());
 	for (auto &flake : _flakes) {
-		region += Rect(flake);
+		if (flake.seen > 0.) {
+			region += Rect(flake);
+		}
 		const auto close1 = 0.35 + flake.depth * 0.9;
 		const auto away = flake.place - mouse;
 		const auto length = std::hypot(away.x(), away.y());
@@ -779,36 +796,80 @@ void Air::step() {
 				+ 7. * std::sin(t * 1.3 + flake.phase * 2.)) * passed
 			+ flake.push * passed * 6.;
 		if (flake.place.y() > height() + 10.) {
-			const auto was = flake.place;
 			flake.place = QPointF(
 				QRandomGenerator::global()->generateDouble() * width(),
 				-10.);
-			Q_UNUSED(was);
 		} else if (flake.place.x() < -50.) {
 			flake.place.setX(width() + 40.);
 		} else if (flake.place.x() > width() + 50.) {
 			flake.place.setX(-40.);
 		}
-		region += Rect(flake);
+		// It melts before a menu, a lamp or anything else that is above.
+		const auto place = Rect(flake);
+		if (above.intersects(place)) {
+			flake.seen = 0.;
+		} else {
+			const auto near1 = above.intersects(
+				place.marginsAdded({ 14, 14, 14, 14 }));
+			flake.seen = std::clamp(
+				flake.seen + (near1 ? -4. : 4.) * passed,
+				0.,
+				1.);
+		}
+		if (flake.seen > 0.) {
+			places.push_back(place);
+			region += place;
+		}
 	}
-	update(region);
+	const auto fast = _layer.frame(std::move(places), [&](QPainter &p) {
+		paint(p, QRegion());
+	});
+	const auto least = WeakState() ? 33 : 16;
+	if (fast) {
+		if (_timer.interval() != least) {
+			_timer.setInterval(least);
+		}
+		return;
+	}
+	// The usual way: the chat below is painted together with the snow, so
+	// the whole price is measured, it is a tenth of one core at most.
+	auto clock = QElapsedTimer();
+	clock.start();
+	repaint(region);
+	const auto spent = clock.nsecsElapsed() / 1000000.;
+	_cost += (spent - _cost) * 0.1;
+	_timer.setInterval(std::clamp(int(std::lround(_cost * 10.)), 33, 100));
+	_heavy = std::clamp(_heavy + ((_cost > 12.) ? 1 : -1), 0, 40);
 }
 
-void Air::paintEvent(QPaintEvent *e) {
-	auto p = QPainter(this);
+void Air::paint(QPainter &p, const QRegion &clip) {
 	p.setRenderHint(QPainter::Antialiasing);
-	const auto clip = e->region();
 	const auto color = FlakeColor();
 	for (const auto &flake : _flakes) {
-		if (clip.intersects(Rect(flake))) {
+		if (flake.seen > 0.
+			&& (clip.isEmpty() || clip.intersects(Rect(flake)))) {
+			const auto alpha = (0.28 + 0.5 * flake.depth) * _shown;
 			PaintFlake(
 				p,
 				flake.place,
 				Size(flake),
 				flake.turn,
-				WithAlpha(color, (0.28 + 0.5 * flake.depth) * _shown));
+				WithAlpha(color, alpha * flake.seen));
 		}
 	}
+}
+
+void Air::paintEvent(QPaintEvent *e) {
+	auto p = QPainter(this);
+	auto places = std::vector<QRect>();
+	places.reserve(_flakes.size());
+	for (const auto &flake : _flakes) {
+		if (flake.seen > 0.) {
+			places.push_back(Rect(flake));
+		}
+	}
+	_layer.painted(p, e->region(), std::move(places));
+	paint(p, e->region());
 }
 
 class Burst final : public QWidget {
@@ -1113,6 +1174,10 @@ private:
 				}
 				continue;
 			}
+			if (scene->chat) {
+				// The messages above would be painted again and again.
+				continue;
+			}
 			const auto local = QPointF(scene->widget->mapFromGlobal(globalPos));
 			if (!scene->hasPointer
 				|| std::hypot(
@@ -1144,8 +1209,10 @@ private:
 		if (std::abs(dy) < 1.f) {
 			return;
 		}
+		ScrollClock().start();
 		const auto scene = targetScene(hitReceiver(object, e->globalPosition().toPoint()));
-		if (!scene) {
+		if (!scene || scene->chat) {
+			// All the grains again for each step make a chat slow to scroll.
 			return;
 		}
 		const auto kick = std::clamp(dy / 1200.f, -0.14f, 0.14f);
@@ -1244,7 +1311,7 @@ namespace {
 }
 
 // The lamps of the tree blink, only they are painted again.
-void PaintLamps(QPainter &p, QWidget *widget, QSize fill) {
+void PaintLamps(QPainter &p, QWidget *widget, QSize fill, bool moving) {
 	constexpr auto kLamps = 84;
 	const auto w = double(fill.width()), h = double(fill.height());
 	const auto large = fill.height() > 300;
@@ -1297,6 +1364,10 @@ void PaintLamps(QPainter &p, QWidget *widget, QSize fill) {
 		region += place.toAlignedRect();
 	}
 	p.restore();
+	if (!moving) {
+		// Below an opened chat all the messages would be painted again.
+		return;
+	}
 	static auto Waiting = std::vector<QPointer<QWidget>>();
 	if (std::find(begin(Waiting), end(Waiting), widget) != end(Waiting)) {
 		return;
@@ -1388,7 +1459,7 @@ void PaintBackground(
 	p.setClipRect(clip, Qt::IntersectClip);
 	p.drawImage(0, 0, scene.cache);
 	if (scene.to == kTreeForm && !moving && Enabled()) {
-		PaintLamps(p, widget, fill);
+		PaintLamps(p, widget, fill, !chat);
 	}
 	Air::Ensure(widget);
 	if ((moving || scene.dirty) && !scene.scheduled) {
@@ -1500,6 +1571,11 @@ bool &BurstsState() {
 
 bool Weak() {
 	return WeakState();
+}
+
+bool Scrolling() {
+	const auto &clock = ScrollClock();
+	return clock.isValid() && (clock.elapsed() < 260);
 }
 
 int Winter() {
@@ -2494,7 +2570,7 @@ void PaintAround(
 	// It flies for some seconds, slows down and then it is only a picture:
 	// a header that is always painted again loads the whole computer.
 	const auto flown = since.isValid() ? (now - since.toLongLong()) : 0;
-	const auto length = (mode >= kProfileFigure) ? 20000 : 6000;
+	const auto length = (mode >= kProfileFigure) ? 5000 : 3500;
 	const auto calm = std::clamp((length - flown) / 1800., 0., 1.);
 	const auto live = (calm > 0.) && Enabled() && widget->isActiveWindow();
 	constexpr auto kMaxStep = qint64(60);
@@ -2549,7 +2625,7 @@ void PaintAround(
 	};
 	if (mode >= kProfileFigure) {
 		// The chosen figure turns around the photo like a film.
-		const auto kFew = Weak() ? 1700 : 5000;
+		const auto kFew = Weak() ? 1300 : 3000;
 		const auto grains = BuildForm(
 			mode - kProfileFigure,
 			time * 0.45f,

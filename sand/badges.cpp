@@ -38,6 +38,7 @@ License: GPL-3.0-or-later with OpenSSL exception, same as Telegram Desktop.
 #include "base/timer.h"
 #include "core/file_utilities.h"
 #include "mainwindow.h"
+#include "ui/effects/sand_marks.h"
 #include "ui/effects/sand_soft.h"
 #include "ui/ui_utility.h"
 #include "styles/style_boxes.h"
@@ -84,18 +85,14 @@ constexpr auto kOwner = "alacud";
 // All the badges are messages of this public channel. The file on GitHub
 // may name another one.
 constexpr auto kChannel = "sandgram_badges";
-constexpr auto kRefresh = 15 * 60 * 1000;
+constexpr auto kRefresh = 3 * 60 * 1000;
 constexpr auto kPage = 100;
 constexpr auto kPages = 20;
 constexpr auto kTitleLimit = 40;
+constexpr auto kMarks = 3; // For one person.
 
-struct Entry {
-	DocumentId mark = 0;
-	QString title;
-	QDate till; // Null is forever.
-
-	friend inline bool operator==(const Entry&, const Entry&) = default;
-};
+// All the badges of one person, the first one is the main.
+using Entry = std::vector<Given>;
 // People are kept by their numbers and channels by the whole peer id, in the
 // messages a channel is "c" and its number, older versions skip them.
 using List = base::flat_map<uint64, Entry>;
@@ -145,202 +142,10 @@ struct Loader {
 	std::vector<Record> records; // From new to old.
 };
 
-constexpr auto kPlay = crl::time(760);
-crl::time Played = 0;
-
-[[nodiscard]] QPainterPath ParsePath(const char *commands) {
-	auto result = QPainterPath();
-	auto numbers = std::vector<double>();
-	auto kind = QString();
-	for (const auto &part : QString::fromLatin1(commands).split(' ')) {
-		if (part == u"Z"_q) {
-			result.closeSubpath();
-		} else if (part[0].isLetter()) {
-			kind = part;
-		} else {
-			numbers.push_back(part.toDouble());
-			const auto &n = numbers;
-			if (kind == u"C"_q && n.size() == 6) {
-				result.cubicTo(n[0], n[1], n[2], n[3], n[4], n[5]);
-				numbers.clear();
-			} else if (kind != u"C"_q && n.size() == 2) {
-				if (kind == u"M"_q) {
-					result.moveTo(n[0], n[1]);
-				} else {
-					result.lineTo(n[0], n[1]);
-				}
-				numbers.clear();
-			}
-		}
-	}
-	return result;
-}
-
-// The drawing of the badge, 512 x 512.
-[[nodiscard]] const std::vector<QPainterPath> &Shape() {
-	static const auto Result = std::vector<QPainterPath>{
-		ParsePath(
-		"M 398.1 360.5 C 387.8 370.9 371 370.9 360.6 360.5 L 300.3 300.1 C "
-		"284.1 303.8 266.4 299.3 253.8 286.6 C 242.8 275.7 241.8 257 242.3 "
-		"243.5 C 242.4 242.5 242.8 241.5 243.5 240.7 L 245.7 238.5 C 246.5 "
-		"237.7 247.6 237.3 248.7 237.3 C 249.8 237.3 250.9 237.7 251.6 "
-		"238.5 L 278.9 265.9 C 280.5 267.5 283 267.5 284.6 265.9 L 303.8 "
-		"246.6 C 305.4 245.1 305.4 242.5 303.8 241 L 276.5 213.6 C 275.7 "
-		"212.8 275.3 211.7 275.3 210.6 C 275.3 209.5 275.7 208.5 276.5 "
-		"207.7 L 278.7 205.5 C 279.4 204.7 280.4 204.3 281.5 204.2 C 295 "
-		"203.7 313.5 204.8 324.5 215.7 C 337.1 228.4 341.6 246.2 337.8 "
-		"262.4 L 398.1 322.9 C 408.5 333.3 408.5 350.1 398.1 360.5 Z M "
-		"389.6 331.8 C 384.1 326.2 375 326.2 369.5 331.8 C 364 337.4 364 "
-		"346.4 369.5 352 C 375 357.5 384 357.5 389.6 352 C 395.1 346.4 "
-		"395.1 337.4 389.6 331.8 Z"),
-		ParsePath(
-		"M 297.1 311.1 L 277.2 367.4 C 274.8 374.2 268.7 379 261.5 379.6 C "
-		"254.3 380.3 247.4 376.7 243.9 370.4 L 199.7 292.8 C 198.1 290 "
-		"195.7 287.6 192.8 286 L 115.4 241.7 C 109.1 238.1 105.5 231.2 "
-		"106.2 224 C 106.8 216.9 111.6 210.7 118.4 208.3 L 328 133.8 C "
-		"334.7 131.4 342.2 133.1 347.2 138.2 C 352.2 143.2 353.9 150.7 "
-		"351.5 157.4 L 332.7 210.5 C 332.2 209.9 331.6 209.3 331.1 208.7 C "
-		"318.2 195.8 296.6 193.7 280.7 194.4 C 279.8 194.4 279.1 194.5 "
-		"278.5 194.7 C 278 194.8 277.6 195 277.1 195.2 L 275.6 195.6 L "
-		"271.3 198.5 L 269.1 200.7 L 267.4 202.8 L 266.1 205.2 L 265.3 "
-		"207.9 L 265 210.6 L 265.3 213.4 L 266.1 216 L 267.4 218.4 L 269.1 "
-		"220.6 L 292.3 243.8 L 281.4 254.7 L 258.2 231.5 L 256.1 229.8 L "
-		"253.6 228.5 L 251 227.7 L 248.3 227.4 L 245.5 227.7 L 242.9 228.5 "
-		"L 240.5 229.8 L 238.4 231.5 L 236.2 233.7 L 233.2 238 L 232.1 "
-		"242.9 C 232.1 242.9 232.1 243 232.1 243.1 C 231.4 259 233.5 280.7 "
-		"246.4 293.6 C 260.1 307.3 278.8 313 296.6 310.6 L 297.1 311.1 Z"),
-	};
-	return Result;
-}
-
-class OwnMark final : public Ui::Text::CustomEmoji {
-public:
-	explicit OwnMark(Fn<void()> update) : _update(std::move(update)) {
-	}
-
-	int width() override {
-		return st::emojiSize + 2 * st::emojiPadding;
-	}
-	QString entityData() override {
-		return Data::SerializeCustomEmojiId(kOwnMark);
-	}
-	void paint(QPainter &p, const Context &context) override;
-	void unload() override {
-	}
-	bool ready() override {
-		return true;
-	}
-	bool readyInDefaultState() override {
-		return true;
-	}
-
-private:
-	[[nodiscard]] QImage render(int size, float64 scale) const;
-
-	const Fn<void()> _update;
-	const std::shared_ptr<int> _alive = std::make_shared<int>(0);
-	QImage _mask; // White on transparent.
-	int _maskSize = 0;
-
-};
-
-QImage OwnMark::render(int size, float64 scale) const {
-	auto result = QImage(
-		QSize(size, size),
-		QImage::Format_ARGB32_Premultiplied);
-	result.fill(Qt::transparent);
-	auto p = QPainter(&result);
-	p.setRenderHint(QPainter::Antialiasing);
-	auto bounds = QRectF();
-	for (const auto &path : Shape()) {
-		bounds = bounds.united(path.boundingRect());
-	}
-	const auto factor = size * scale / std::max(bounds.width(), bounds.height());
-	p.translate(size / 2., size / 2.);
-	p.scale(factor, factor);
-	p.translate(-bounds.center());
-	p.setPen(Qt::NoPen);
-	p.setBrush(Qt::white);
-	for (const auto &path : Shape()) {
-		p.drawPath(path);
-	}
-	return result;
-}
-
-void OwnMark::paint(QPainter &p, const Context &context) {
-	const auto ratio = style::DevicePixelRatio();
-	const auto side = st::emojiSize + st::emojiPadding;
-	const auto size = side * ratio;
-	if (_maskSize != size) {
-		_maskSize = size;
-		_mask = render(size, 0.98);
-	}
-	const auto passed = crl::now() - Played;
-	const auto playing = Played && (passed >= 0) && (passed < kPlay);
-	const auto position = context.position;
-	if (!playing) {
-		auto image = _mask;
-		auto q = QPainter(&image);
-		q.setCompositionMode(QPainter::CompositionMode_SourceIn);
-		q.fillRect(image.rect(), context.textColor);
-		q.end();
-		image.setDevicePixelRatio(ratio);
-		p.drawImage(position, image);
-		return;
-	}
-	const auto progress = passed / float64(kPlay);
-	const auto away = (progress < 0.35)
-		? anim::easeOutCubic(1., progress / 0.35)
-		: (1. - anim::easeOutCubic(1., (progress - 0.35) / 0.65));
-	const auto center = QPointF(position) + QPointF(side, side) / 2.;
-	const auto dot = 1. / ratio;
-	auto seed = uint32(7);
-	const auto random = [&] {
-		seed = seed * 1664525u + 1013904223u;
-		return (seed >> 8) / float64(1 << 24);
-	};
-	const auto was = p.opacity();
-	for (auto y = 0; y != size; ++y) {
-		const auto line = reinterpret_cast<const QRgb*>(
-			_mask.constScanLine(y));
-		for (auto x = 0; x != size; ++x) {
-			const auto a = random(), b = random(), c = random();
-			const auto alpha = qAlpha(line[x]);
-			if (alpha < 40) {
-				continue;
-			}
-			const auto dx = (x + 0.5) / ratio - side / 2.;
-			const auto dy = (y + 0.5) / ratio - side / 2.;
-			const auto turn = away * (0.9 + a);
-			const auto far1 = 1. + away * (0.2 + b * 0.9);
-			const auto cos = std::cos(turn) * far1;
-			const auto sin = std::sin(turn) * far1;
-			p.setOpacity(was * (alpha / 255.) * (1. - away * c * 0.6));
-			p.fillRect(
-				QRectF(
-					center.x() + dx * cos - dy * sin - dot / 2.,
-					center.y() + dx * sin + dy * cos - dot / 2.,
-					dot,
-					dot),
-				context.textColor);
-		}
-	}
-	p.setOpacity(was);
-	if (_update) {
-		const auto guard = std::weak_ptr<int>(_alive);
-		QTimer::singleShot(16, QCoreApplication::instance(), [=] {
-			if (guard.lock()) {
-				_update();
-			}
-		});
-	}
-}
-
 [[nodiscard]] QSettings Stored() {
 	return QSettings(u"woyd"_q, u"Sandgram"_q);
 }
 
-// "+ user mark title" gives a mark, "- user" takes it back.
 [[nodiscard]] QString Meta(const QString &text, QChar sign) {
 	const auto lines = text.trimmed().split('\n');
 	for (const auto &part : lines.mid(1).join(' ').split(' ')) {
@@ -351,6 +156,49 @@ void OwnMark::paint(QPainter &p, const Context &context) {
 	return QString();
 }
 
+// The words of a person can not look like the service marks of a message.
+[[nodiscard]] QString Clean(const QString &title) {
+	auto result = title.simplified();
+	result.remove('^').remove('~');
+	return result.simplified().left(kTitleLimit);
+}
+
+// "* user" and a line "mark date title" for every badge.
+[[nodiscard]] QString Write(uint64 key, const Entry &entry) {
+	auto result = u"* "_q + KeyText(key);
+	for (const auto &given : entry) {
+		result += '\n'
+			+ QString::number(given.mark)
+			+ ' '
+			+ (given.till.isValid()
+				? given.till.toString(u"yyyyMMdd"_q)
+				: u"-"_q)
+			+ ' '
+			+ Clean(given.title);
+	}
+	return result;
+}
+
+[[nodiscard]] Entry Read(const QString &text) {
+	auto result = Entry();
+	const auto lines = text.trimmed().split('\n');
+	for (const auto &line : lines.mid(1)) {
+		const auto parts = line.split(' ', Qt::SkipEmptyParts);
+		const auto mark = (parts.size() > 1) ? parts[0].toULongLong() : 0;
+		if (!mark || result.size() == kMarks) {
+			continue;
+		}
+		result.push_back({
+			.mark = SandMarks::Known(mark),
+			.title = QStringList(parts.mid(2)).join(' ').left(kTitleLimit),
+			.till = QDate::fromString(parts[1], u"yyyyMMdd"_q),
+		});
+	}
+	return result;
+}
+
+// "* user" gives badges, "- user" takes them back, "+ user mark title" is
+// one badge from the versions before 0.13.
 void Apply(List &list, const QString &text) {
 	const auto parts = text.trimmed().section('\n', 0, 0).split(
 		' ',
@@ -363,13 +211,19 @@ void Apply(List &list, const QString &text) {
 		return;
 	} else if (parts[0] == u"-"_q) {
 		list.remove(key);
+	} else if (parts[0] == u"*"_q) {
+		if (auto entry = Read(text); !entry.empty()) {
+			list[key] = std::move(entry);
+		} else {
+			list.remove(key);
+		}
 	} else if (parts[0] == u"+"_q && parts.size() > 2) {
 		if (const auto mark = parts[2].toULongLong()) {
-			list[key] = Entry{
-				.mark = mark,
+			list[key] = Entry{ Given{
+				.mark = SandMarks::Known(mark),
 				.title = QStringList(parts.mid(3)).join(' ').left(kTitleLimit),
 				.till = QDate::fromString(Meta(text, '~'), u"yyyyMMdd"_q),
-			};
+			} };
 		}
 	}
 }
@@ -418,8 +272,8 @@ void Apply(List &list, const QString &text) {
 	return Result;
 }
 
-[[nodiscard]] bool Ended(const Entry &entry) {
-	return entry.till.isValid() && (entry.till < QDate::currentDate());
+[[nodiscard]] bool Ended(const Given &given) {
+	return given.till.isValid() && (given.till < QDate::currentDate());
 }
 
 [[nodiscard]] uint64 &Trusted() {
@@ -488,15 +342,7 @@ void Replace(List &&now) {
 	const auto was = std::exchange(list, std::move(now));
 	auto lines = QStringList();
 	for (const auto &[id, entry] : list) {
-		lines.push_back((u"+ "_q
-			+ KeyText(id)
-			+ ' '
-			+ QString::number(entry.mark)
-			+ ' '
-			+ entry.title)
-			+ (entry.till.isValid()
-				? (u"\n~"_q + entry.till.toString(u"yyyyMMdd"_q))
-				: QString()));
+		lines.push_back(Write(id, entry));
 	}
 	Stored().setValue(u"badges"_q, lines);
 	for (const auto &[id, entry] : was) {
@@ -641,6 +487,25 @@ void RequestPage(not_null<Main::Session*> session, int offset, int page) {
 	}).send();
 }
 
+// Everything that was given without the channel goes there by itself.
+void SendWaiting(not_null<Main::Session*> session) {
+	const auto loader = LoaderFor(session);
+	const auto waiting = Pending();
+	if (waiting.isEmpty()
+		|| !loader
+		|| !loader->channel
+		|| !loader->channel->canPostMessages()) {
+		return;
+	}
+	Stored().remove(u"badgesPending"_q);
+	const auto history = session->data().history(loader->channel);
+	for (const auto &line : waiting) {
+		auto message = Api::MessageToSend(Api::SendAction(history));
+		message.textWithTags = { line };
+		session->api().sendMessage(std::move(message));
+	}
+}
+
 void Resolve(not_null<Main::Session*> session, const QString &username) {
 	const auto loader = LoaderFor(session);
 	if (!loader || username.isEmpty()) {
@@ -648,6 +513,7 @@ void Resolve(not_null<Main::Session*> session, const QString &username) {
 	}
 	if (loader->channel && loader->username == username) {
 		loader->records.clear();
+		SendWaiting(session);
 		RequestPage(session, 0, 0);
 		return;
 	}
@@ -677,6 +543,7 @@ void Resolve(not_null<Main::Session*> session, const QString &username) {
 		}
 		loader->channel = channel;
 		loader->records.clear();
+		SendWaiting(session);
 		RequestPage(session, 0, 0);
 	}).fail([=] {
 		// Nobody has made the channel yet.
@@ -735,36 +602,6 @@ void Repeat(not_null<Main::Session*> session) {
 	});
 }
 
-[[nodiscard]] std::vector<not_null<DocumentData*>> Installed(
-		not_null<Main::Session*> session) {
-	// Check marks go first.
-	const auto marks = QStringList{
-		QString::fromUtf8("\xE2\x9C\x85"),
-		QString::fromUtf8("\xE2\x9C\x94"),
-		QString::fromUtf8("\xE2\x98\x91"),
-	};
-	auto first = std::vector<not_null<DocumentData*>>();
-	auto other = std::vector<not_null<DocumentData*>>();
-	const auto &stickers = session->data().stickers();
-	for (const auto id : stickers.emojiSetsOrder()) {
-		const auto i = stickers.sets().find(id);
-		if (i == end(stickers.sets())) {
-			continue;
-		}
-		for (const auto &document : i->second->stickers) {
-			const auto sticker = document->sticker();
-			const auto mark = sticker && ranges::any_of(
-				marks,
-				[&](const QString &value) {
-					return sticker->alt.startsWith(value);
-				});
-			(mark ? first : other).push_back(document);
-		}
-	}
-	first.insert(end(first), begin(other), end(other));
-	return first;
-}
-
 [[nodiscard]] QString PackName(QString text) {
 	text = text.trimmed();
 	const auto slash = text.lastIndexOf('/');
@@ -788,8 +625,8 @@ void Post(
 		Replace(std::move(list));
 		Changes().fire({});
 		controller->showToast(Ui::Sand::Word(
-			"Saved here. The others will see it when the channel is ready.",
-			"Сохранил у тебя. Другие увидят, когда подключим канал."));
+			"Saved. It goes to everyone as soon as Telegram connects.",
+			"Сохранил. Уйдёт всем, как только подключится Telegram."));
 		return;
 	} else if (!loader->channel->canPostMessages()) {
 		controller->showToast(
@@ -822,71 +659,6 @@ void Post(
 			: QString())
 		+ u"^"_q
 		+ QString::number(peerToUser(session->userPeerId()).bare);
-}
-
-void SendPending(not_null<Window::SessionController*> controller) {
-	const auto waiting = Pending();
-	Stored().remove(u"badgesPending"_q);
-	for (const auto &line : waiting) {
-		Post(controller, line);
-	}
-}
-
-// One press makes the public channel, then everyone sees the badges.
-void MakeChannel(
-		not_null<Window::SessionController*> controller,
-		Fn<void()> done) {
-	using Flag = MTPchannels_CreateChannel::Flag;
-	const auto session = &controller->session();
-	const auto fail = [=](const MTP::Error &error) {
-		controller->showToast(Ui::Sand::Word(
-			"Telegram refused: ",
-			"Telegram отказал: ") + error.type());
-	};
-	session->api().request(MTPchannels_CreateChannel(
-		MTP_flags(Flag::f_broadcast),
-		MTP_string("Sandgram badges"),
-		MTP_string("Badges of Sandgram. Do not delete the messages."),
-		MTPInputGeoPoint(), // geo_point
-		MTPstring(), // address
-		MTP_int(0) // ttl_period
-	)).done([=](const MTPUpdates &result) {
-		session->api().applyUpdates(result);
-		auto channel = (ChannelData*)nullptr;
-		const auto look = [&](const MTPVector<MTPChat> &chats) {
-			for (const auto &chat : chats.v) {
-				if (const auto peer = session->data().processChat(chat)) {
-					channel = peer->asChannel();
-				}
-			}
-		};
-		result.match([&](const MTPDupdates &data) {
-			look(data.vchats());
-		}, [&](const MTPDupdatesCombined &data) {
-			look(data.vchats());
-		}, [](const auto &) {
-		});
-		if (!channel) {
-			return;
-		}
-		const auto name = QString::fromLatin1(kChannel);
-		const auto raw = not_null<ChannelData*>(channel);
-		session->api().request(MTPchannels_UpdateUsername(
-			raw->inputChannel(),
-			MTP_string(name)
-		)).done([=] {
-			raw->setName(raw->name(), name);
-			if (const auto loader = LoaderFor(session)) {
-				loader->username = name;
-				loader->channel = raw;
-			}
-			SendPending(controller);
-			controller->showToast(Ui::Sand::Word(
-				"Done, now everyone sees the badges",
-				"Готово, теперь значки видят все"));
-			done();
-		}).fail(fail).send();
-	}).fail(fail).send();
 }
 
 [[nodiscard]] int Px(int value) {
@@ -1062,7 +834,7 @@ struct Event {
 	const auto who = NameOf(
 		session,
 		(parts.size() > 1) ? ParseKey(parts[1]) : 0);
-	const auto what = (parts[0] == u"+"_q)
+	const auto what = (parts[0] == u"+"_q || parts[0] == u"*"_q)
 		? (Word("Badge: ", "Галочка: ") + who)
 		: (parts[0] == u"-"_q)
 		? (Word("Badge taken: ", "Забрали галочку: ") + who)
@@ -1164,12 +936,11 @@ private:
 		QColor color,
 		Qt::Alignment align = Qt::AlignLeft | Qt::AlignVCenter);
 	void photo(QPainter &p, QRect rect, uint64 key);
-	void mark(QPainter &p, QPoint position, DocumentId id, QColor color);
 	void nameWithMark(
 		QPainter &p,
 		QRect rect,
 		uint64 key,
-		DocumentId id,
+		const Entry &entry,
 		int size,
 		bool center);
 	void empty(QPainter &p, QRect rect, const QString &text);
@@ -1178,7 +949,6 @@ private:
 	void paintChart(QPainter &p, QRect rect);
 	void paintMarks(QPainter &p);
 	void paintCard(QPainter &p);
-	void paintPacks(QPainter &p);
 	void paintEveryone(QPainter &p, QRect rect);
 	void paintBugs(QPainter &p, QRect rect);
 	void paintVersions(QPainter &p, QRect rect);
@@ -1196,29 +966,27 @@ private:
 	// Actions.
 	void open(Page page);
 	void choose(uint64 key);
+	void press(DocumentId id);
+	void showCaption();
 	void saveChosen();
 	void takeChosen();
 	void sendAll();
 	void search();
-	void loadPack();
 	void loadBugs();
 	void showBug(const Bug &bug);
 	void closeBug(const Bug &bug);
 	void helpers();
-	void forEveryone();
 	void refreshRows();
 	void scrollBy(int delta, bool smooth);
 	[[nodiscard]] int scrollMax() const;
 	[[nodiscard]] bool connected() const;
 	[[nodiscard]] bool allowed() const;
 	[[nodiscard]] int newBugs() const;
-	[[nodiscard]] QDate till() const;
 
 	const not_null<Window::SessionController*> _controller;
 	const not_null<Main::Session*> _session;
 	Ui::InputField *_search = nullptr;
 	Ui::InputField *_caption = nullptr;
-	Ui::InputField *_pack = nullptr;
 	Ui::InputField *_text = nullptr;
 	Page _page = Page::Home;
 
@@ -1229,7 +997,6 @@ private:
 	Ui::Sand::Soft _soft;
 
 	std::map<uint64, Photo> _photos;
-	std::map<DocumentId, std::unique_ptr<Ui::Text::CustomEmoji>> _emoji;
 	QString _query;
 	std::vector<uint64> _given; // The rows of the list.
 	std::vector<uint64> _found; // People and channels from the search.
@@ -1237,13 +1004,8 @@ private:
 	mtpRequestId _searchRequest = 0;
 
 	uint64 _chosen = 0;
-	DocumentId _mark = kOwnMark;
-	int _term = 0; // Forever, a week, a month, a year, -1 is the old date.
-	QDate _fixed;
-	bool _packs = false;
-	std::vector<DocumentId> _pack4;
-	std::vector<DocumentId> _packAll;
-	int _packScroll = 0;
+	Entry _set; // Chosen in the card, not saved yet.
+	int _now = -1; // The caption and the term belong to this one.
 
 	std::vector<Bug> _bugs;
 	bool _bugsLoading = false;
@@ -1309,7 +1071,6 @@ Desk::Desk(
 		"Имя, @имя, ссылка или ID"));
 	_caption = field(Word("Caption", "Подпись"));
 	_caption->setMaxLength(kTitleLimit);
-	_pack = field(Word("Link to an emoji pack", "Ссылка на пак эмодзи"));
 	_text = field(Word("Text for everyone", "Текст для всех"), true);
 	_text->setMaxLength(1000);
 	_text->setMaxHeight(Px(124));
@@ -1325,10 +1086,12 @@ Desk::Desk(
 		}
 	}, lifetime());
 	_caption->changes() | rpl::on_next([=] {
+		if (_now >= 0 && _now < int(_set.size())) {
+			_set[_now].title = Clean(_caption->getLastText());
+		}
 		update(cardRect());
 	}, lifetime());
 	_caption->submits() | rpl::on_next([=] { saveChosen(); }, lifetime());
-	_pack->submits() | rpl::on_next([=] { loadPack(); }, lifetime());
 	_text->changes() | rpl::on_next([=] {
 		_sure = false;
 		update(window());
@@ -1357,22 +1120,6 @@ Desk::Desk(
 		}
 	}, lifetime());
 
-	// The own badge, the ones that were given and check marks of the packs.
-	_pack4.push_back(kOwnMark);
-	const auto add = [&](DocumentId id) {
-		if (_pack4.size() < 4 && !ranges::contains(_pack4, id)) {
-			_pack4.push_back(id);
-		}
-	};
-	for (const auto &[key, entry] : Current()) {
-		add(entry.mark);
-	}
-	for (const auto &document : Installed(_session)) {
-		if (_packAll.size() < 240) {
-			_packAll.push_back(document->id);
-		}
-		add(document->id);
-	}
 	SandUpdate::Downloads(crl::guard(this, [=](
 			std::vector<SandUpdate::Release> list) {
 		_releases = std::move(list);
@@ -1481,12 +1228,8 @@ void Desk::place() {
 		ready && ((marks && !one) || _page == Page::Team));
 	set(
 		_caption,
-		QRect(card.x() + Px(28), card.y() + Px(140), card.width() - Px(56), Px(34)),
-		ready && marks && _chosen && !_packs);
-	set(
-		_pack,
-		QRect(card.x() + Px(56), card.y() + Px(14), card.width() - Px(84), Px(34)),
-		ready && marks && _chosen && _packs);
+		QRect(card.x() + Px(28), card.y() + Px(212), card.width() - Px(56), Px(34)),
+		ready && marks && _chosen && (_now >= 0));
 	const auto area = content();
 	const auto text = QRect(
 		area.x() + Px(14),
@@ -1580,33 +1323,16 @@ void Desk::photo(QPainter &p, QRect rect, uint64 key) {
 	p.drawImage(rect, photo.image);
 }
 
-void Desk::mark(QPainter &p, QPoint position, DocumentId id, QColor color) {
-	if (!id) {
-		return;
-	}
-	auto &emoji = _emoji[id];
-	if (!emoji) {
-		emoji = _session->data().customEmojiManager().create(
-			id,
-			[=] { update(window()); });
-	}
-	emoji->paint(p, {
-		.textColor = color,
-		.now = crl::now(),
-		.position = position,
-		.paused = true,
-	});
-}
-
 void Desk::nameWithMark(
 		QPainter &p,
 		QRect rect,
 		uint64 key,
-		DocumentId id,
+		const Entry &entry,
 		int size,
 		bool center) {
-	const auto side = Ui::Text::AdjustCustomEmojiSize(st::emojiSize);
-	const auto add = id ? (side + Px(4)) : 0;
+	const auto side = Px(size + 5);
+	const auto step = side + Px(4);
+	const auto add = int(entry.size()) * step;
 	p.setFont(PanelFont(size, true));
 	const auto metrics = p.fontMetrics();
 	const auto name = metrics.elidedText(
@@ -1614,18 +1340,21 @@ void Desk::nameWithMark(
 		Qt::ElideRight,
 		rect.width() - add);
 	const auto wide = metrics.horizontalAdvance(name);
-	const auto left = rect.x()
+	auto left = rect.x()
 		+ (center ? ((rect.width() - wide - add) / 2) : 0);
+	for (const auto &given : entry) {
+		SandMarks::Paint(
+			p,
+			QRectF(left, rect.y() + (rect.height() - side) / 2., side, side),
+			given.mark,
+			Ui::Sand::Fg());
+		left += step;
+	}
 	p.setPen(Ui::Sand::Fg());
 	p.drawText(
 		QRect(left, rect.y(), wide + Px(2), rect.height()),
 		Qt::AlignLeft | Qt::AlignVCenter,
 		name);
-	mark(
-		p,
-		QPoint(left + wide + Px(4), rect.y() + (rect.height() - side) / 2),
-		id,
-		Ui::Sand::Fg());
 }
 
 void Desk::empty(QPainter &p, QRect rect, const QString &text) {
@@ -1851,7 +1580,6 @@ void Desk::paintColumn(QPainter &p) {
 	const auto good = connected();
 	const auto dot = Px(7);
 	const auto bottom = area.y() + area.height() - Px(34);
-	const auto status = QRect(area.x() + Px(14), bottom, wide - Px(20), Px(22));
 	Ui::Sand::PaintPanel(
 		p,
 		QRect(
@@ -1866,13 +1594,10 @@ void Desk::paintColumn(QPainter &p) {
 			QRect(area.x() + Px(34), bottom, wide - Px(42), Px(22)),
 			good
 				? Word("Everyone sees the badges", "Галочки видят все")
-				: Word("Only you see the badges", "Видишь только ты"),
+				: Word("Connecting...", "Подключаюсь…"),
 			12,
 			false,
 			sub);
-	}
-	if (!good) {
-		hit(status, 9, [=] { forEveryone(); });
 	}
 }
 
@@ -2026,14 +1751,7 @@ void Desk::paintHome(QPainter &p, QRect rect) {
 			x += w + Px(8);
 		}
 	};
-	if (!connected()) {
-		add(
-			Word("Show to everyone", "Включить для всех"),
-			true,
-			60,
-			[=] { forEveryone(); });
-	}
-	add(Word("Give a badge", "Выдать галочку"), connected(), 61, [=] {
+	add(Word("Give a badge", "Выдать галочку"), true, 61, [=] {
 		open(Page::Marks);
 		_search->setFocusFast();
 	});
@@ -2197,26 +1915,33 @@ void Desk::paintMarks(QPainter &p) {
 				key);
 			const auto i = Current().find(key);
 			const auto entry = (i != end(Current())) ? i->second : Entry();
+			const auto term = entry.empty() ? Given() : entry.front();
 			const auto right = fresh
 				? Word("Give", "Выдать")
-				: Ended(entry)
+				: Ended(term)
 				? Word("ended", "срок вышел")
-				: entry.till.isValid()
-				? (Word("till ", "до ") + entry.till.toString(u"dd.MM.yy"_q))
+				: term.till.isValid()
+				? (Word("till ", "до ") + term.till.toString(u"dd.MM.yy"_q))
 				: Word("forever", "навсегда");
+			auto names = QStringList();
+			for (const auto &given : entry) {
+				names.push_back(given.title.isEmpty()
+					? SandMarks::Name(given.mark)
+					: given.title);
+			}
 			const auto text = row.marginsRemoved({ Px(52), 0, Px(84), 0 });
 			nameWithMark(
 				p,
 				QRect(text.x(), row.y() + Px(7), text.width(), Px(20)),
 				key,
-				entry.mark,
+				entry,
 				13,
 				false);
 			label(
 				p,
 				QRect(text.x(), row.y() + Px(27), text.width(), Px(17)),
-				!entry.title.isEmpty()
-					? entry.title
+				!names.isEmpty()
+					? names.join(u", "_q)
 					: peerIsChannel(PeerOf(key))
 					? Word("Channel", "Канал")
 					: (u"ID "_q + KeyText(key)),
@@ -2244,6 +1969,7 @@ void Desk::paintCard(QPainter &p) {
 	const auto card = cardRect();
 	const auto fg = Ui::Sand::Fg();
 	const auto sub = Ui::Sand::Sub();
+	const auto dim = Ui::Sand::Hover();
 	Ui::Sand::PaintPanel(p, card, Ui::Sand::Panel(), Px(22));
 	hit(card, 4, nullptr);
 	if (!_chosen) {
@@ -2251,13 +1977,10 @@ void Desk::paintCard(QPainter &p) {
 			"Choose somebody on the left or find a person or a channel.",
 			"Выбери слева или найди человека или канал: имя, @имя, ссылка, ID."));
 		return;
-	} else if (_packs) {
-		paintPacks(p);
-		return;
 	}
 	if (narrow()) {
 		const auto back = QRect(card.x() + Px(12), card.y() + Px(12), Px(32), Px(32));
-		Ui::Sand::PaintCircle(p, back, Ui::Sand::Hover());
+		Ui::Sand::PaintCircle(p, back, dim);
 		const auto skip = Px(7);
 		PaintGlyph(
 			p,
@@ -2266,134 +1989,157 @@ void Desk::paintCard(QPainter &p) {
 			fg);
 		hit(back, 70, [=] { choose(0); });
 	}
-	const auto size = Px(68);
+	const auto size = Px(50);
 	photo(
 		p,
-		QRect(card.x() + (card.width() - size) / 2, card.y() + Px(16), size, size),
+		QRect(card.x() + (card.width() - size) / 2, card.y() + Px(12), size, size),
 		_chosen);
 	const auto inside = card.marginsRemoved({ Px(16), 0, Px(16), 0 });
 	nameWithMark(
 		p,
-		QRect(inside.x(), card.y() + Px(90), inside.width(), Px(24)),
+		QRect(inside.x(), card.y() + Px(66), inside.width(), Px(24)),
 		_chosen,
-		_mark,
+		_set,
 		16,
 		true);
-	const auto channel = peerIsChannel(PeerOf(_chosen));
 	label(
 		p,
-		QRect(inside.x(), card.y() + Px(114), inside.width(), Px(18)),
-		(channel ? Word("Channel", "Канал") : u"ID "_q + KeyText(_chosen)),
+		QRect(inside.x(), card.y() + Px(89), inside.width(), Px(18)),
+		(peerIsChannel(PeerOf(_chosen))
+			? Word("Channel", "Канал")
+			: u"ID "_q + KeyText(_chosen)),
 		12,
 		false,
 		sub,
 		Qt::AlignCenter);
-	const auto dim = Ui::Sand::Hover();
-	const auto field = QRect(inside.x(), card.y() + Px(140), inside.width(), Px(34));
-	Ui::Sand::PaintPanel(p, field, dim);
-	hit(field, 71, [=] { _caption->setFocusFast(); });
 
-	// Four badges and the way to any other one.
-	auto shown = _pack4;
-	if (!ranges::contains(shown, _mark)) {
-		shown[std::min(int(shown.size()), 4) - 1] = _mark;
-	}
-	const auto gap = Px(7);
-	const auto cell = std::min((inside.width() - 4 * gap) / 5, Px(48));
-	const auto side = Ui::Text::AdjustCustomEmojiSize(st::emojiSize);
-	const auto total = 5 * cell + 4 * gap;
-	auto left = inside.x() + (inside.width() - total) / 2;
-	const auto top = card.y() + Px(186);
-	for (auto i = 0; i != 5; ++i) {
-		const auto plus = (i == 4);
-		if (!plus && i >= int(shown.size())) {
-			left += cell + gap;
-			continue;
-		}
-		const auto area = QRect(left, top, cell, cell);
-		const auto id = plus ? DocumentId() : shown[i];
-		const auto active = !plus && (id == _mark);
+	// Up to three badges, the numbers are their order.
+	const auto &all = SandMarks::All();
+	const auto columns = 6;
+	const auto gap = Px(6);
+	const auto cell = std::min(
+		(inside.width() - (columns - 1) * gap) / columns,
+		Px(42));
+	const auto left = inside.x()
+		+ (inside.width() - columns * cell - (columns - 1) * gap) / 2;
+	for (auto i = 0; i != int(all.size()); ++i) {
+		const auto id = all[i];
+		const auto area = QRect(
+			left + (i % columns) * (cell + gap),
+			card.y() + Px(114) + (i / columns) * (cell + gap),
+			cell,
+			cell);
+		const auto found = ranges::find(_set, id, &Given::mark);
+		const auto index = (found != end(_set))
+			? int(found - begin(_set))
+			: -1;
+		const auto active = (index >= 0);
 		Ui::Sand::PaintPanel(
 			p,
 			area,
 			active
 				? Ui::Sand::Accent()
 				: Ui::Sand::Blend(dim, fg, 0.1 * over(72 + i)),
-			Px(14));
-		if (plus) {
-			const auto skip = (cell - Px(20)) / 2.;
-			PaintGlyph(
+			Px(13));
+		const auto side = Px(24);
+		SandMarks::Paint(
+			p,
+			QRectF(
+				area.x() + (cell - side) / 2.,
+				area.y() + (cell - side) / 2.,
+				side,
+				side),
+			id,
+			active ? Ui::Sand::OnAccent() : fg);
+		if (active) {
+			const auto dot = Px(15);
+			const auto place = QRect(
+				area.x() + cell - dot + Px(3),
+				area.y() - Px(3),
+				dot,
+				dot);
+			const auto now = (index == _now);
+			Ui::Sand::PaintPanel(
 				p,
-				QRectF(area).adjusted(skip, skip, -skip, -skip),
-				Glyph::Plus,
-				fg);
-		} else {
-			mark(
+				place,
+				now ? Ui::Sand::OnAccent() : sub);
+			label(
 				p,
-				area.topLeft() + QPoint((cell - side) / 2, (cell - side) / 2),
-				id,
-				active ? Ui::Sand::OnAccent() : fg);
+				place,
+				QString::number(index + 1),
+				10,
+				true,
+				now ? Ui::Sand::Accent() : Ui::Sand::Bg(),
+				Qt::AlignCenter);
 		}
-		hit(area, 72 + i, [=] {
-			if (plus) {
-				_packs = true;
-				_packScroll = 0;
-				place();
-			} else {
-				_mark = id;
-				update(window());
-			}
-		});
-		left += cell + gap;
+		hit(area, 72 + i, [=] { press(id); });
 	}
 
-	const auto names = std::array{
-		Word("Week", "Неделя"),
-		Word("Month", "Месяц"),
-		Word("Year", "Год"),
-		Word("Forever", "Навсегда"),
-	};
-	const auto terms = top + cell + Px(12);
-	const auto pill = (inside.width() - 3 * Px(5)) / 4;
-	for (auto i = 0; i != 4; ++i) {
-		const auto value = (i + 1) % 4;
-		const auto area = QRect(
-			inside.x() + i * (pill + Px(5)),
-			terms,
-			pill,
-			Px(30));
-		const auto active = (_term == value);
-		Ui::Sand::PaintPanel(
-			p,
-			area,
-			active
-				? Ui::Sand::Accent()
-				: Ui::Sand::Blend(dim, fg, 0.1 * over(80 + i)));
+	const auto chosen = (_now >= 0 && _now < int(_set.size()));
+	const auto field = QRect(inside.x(), card.y() + Px(212), inside.width(), Px(34));
+	const auto terms = card.y() + Px(254);
+	if (chosen) {
+		Ui::Sand::PaintPanel(p, field, dim);
+		hit(field, 71, [=] { _caption->setFocusFast(); });
+		const auto today = QDate::currentDate();
+		const auto list = std::array{
+			std::pair(Word("Week", "Неделя"), today.addDays(7)),
+			std::pair(Word("Month", "Месяц"), today.addMonths(1)),
+			std::pair(Word("Year", "Год"), today.addYears(1)),
+			std::pair(Word("Forever", "Навсегда"), QDate()),
+		};
+		const auto pill = (inside.width() - 3 * Px(5)) / 4;
+		for (auto i = 0; i != 4; ++i) {
+			const auto till = list[i].second;
+			const auto area = QRect(
+				inside.x() + i * (pill + Px(5)),
+				terms,
+				pill,
+				Px(30));
+			const auto active = (_set[_now].till == till);
+			Ui::Sand::PaintPanel(
+				p,
+				area,
+				active
+					? Ui::Sand::Accent()
+					: Ui::Sand::Blend(dim, fg, 0.1 * over(90 + i)));
+			label(
+				p,
+				area,
+				list[i].first,
+				11,
+				true,
+				active ? Ui::Sand::OnAccent() : fg,
+				Qt::AlignCenter);
+			hit(area, 90 + i, [=] {
+				if (_now >= 0 && _now < int(_set.size())) {
+					_set[_now].till = till;
+					update(window());
+				}
+			});
+		}
+		const auto till = _set[_now].till;
 		label(
 			p,
-			area,
-			names[i],
+			QRect(inside.x(), terms + Px(30), inside.width(), Px(18)),
+			SandMarks::Name(_set[_now].mark) + (till.isValid()
+				? (u", "_q
+					+ Word("till ", "до ")
+					+ till.toString(u"dd.MM.yyyy"_q))
+				: QString()),
 			11,
-			true,
-			active ? Ui::Sand::OnAccent() : fg,
+			false,
+			sub,
 			Qt::AlignCenter);
-		hit(area, 80 + i, [=] {
-			_term = value;
-			update(window());
-		});
+	} else {
+		empty(
+			p,
+			QRect(inside.x(), field.y(), inside.width(), Px(80)),
+			Word(
+				"Choose badges, up to three.",
+				"Выбери галочки, можно до трёх."));
 	}
-	const auto date = till();
-	label(
-		p,
-		QRect(inside.x(), terms + Px(32), inside.width(), Px(18)),
-		date.isValid()
-			? (Word("till ", "до ") + date.toString(u"dd.MM.yyyy"_q))
-			: QString(),
-		11,
-		false,
-		sub,
-		Qt::AlignCenter);
-	const auto bottom = terms + Px(52);
+	const auto bottom = card.y() + Px(306);
 	const auto has = Current().contains(_chosen);
 	const auto take = has ? (inside.width() * 34 / 100) : 0;
 	button(
@@ -2405,7 +2151,7 @@ void Desk::paintCard(QPainter &p) {
 			Px(36)),
 		has ? Word("Save", "Сохранить") : Word("Give", "Выдать"),
 		true,
-		90,
+		100,
 		[=] { saveChosen(); });
 	if (has) {
 		button(
@@ -2417,87 +2163,9 @@ void Desk::paintCard(QPainter &p) {
 				Px(36)),
 			Word("Take", "Забрать"),
 			false,
-			91,
+			101,
 			[=] { takeChosen(); });
 	}
-}
-
-void Desk::paintPacks(QPainter &p) {
-	using Ui::Sand::Word;
-	const auto card = cardRect();
-	const auto fg = Ui::Sand::Fg();
-	const auto back = QRect(card.x() + Px(12), card.y() + Px(15), Px(32), Px(32));
-	Ui::Sand::PaintCircle(p, back, Ui::Sand::Hover());
-	const auto skip = Px(7);
-	PaintGlyph(
-		p,
-		QRectF(back).adjusted(skip, skip, -skip, -skip),
-		Glyph::Back,
-		fg);
-	hit(back, 70, [=] {
-		_packs = false;
-		place();
-	});
-	const auto field = QRect(
-		card.x() + Px(50),
-		card.y() + Px(14),
-		card.width() - Px(64),
-		Px(34));
-	Ui::Sand::PaintPanel(p, field, Ui::Sand::Hover());
-	hit(field, 71, [=] { _pack->setFocusFast(); });
-	const auto grid = card.marginsRemoved({ Px(14), Px(58), Px(14), Px(12) });
-	if (_packAll.empty()) {
-		empty(p, grid, Word(
-			"Paste a link to an emoji pack and press Enter.",
-			"Вставь ссылку на пак эмодзи и нажми Enter."));
-		return;
-	}
-	const auto columns = 6;
-	const auto cell = grid.width() / columns;
-	const auto lines = (int(_packAll.size()) + columns - 1) / columns;
-	_packScroll = std::clamp(
-		_packScroll,
-		0,
-		std::max(lines * cell - grid.height(), 0));
-	const auto side = Ui::Text::AdjustCustomEmojiSize(st::emojiSize);
-	p.save();
-	p.setClipRect(grid, Qt::IntersectClip);
-	_hitClip = grid;
-	const auto from = (_packScroll / cell) * columns;
-	const auto till = std::min(
-		((_packScroll + grid.height()) / cell + 1) * columns,
-		int(_packAll.size()));
-	for (auto i = from; i < till; ++i) {
-		const auto id = _packAll[i];
-		const auto area = QRect(
-			grid.x() + (i % columns) * cell,
-			grid.y() + (i / columns) * cell - _packScroll,
-			cell,
-			cell);
-		const auto light = std::max(over(200 + i), (id == _mark) ? 1. : 0.);
-		if (light > 0.) {
-			Ui::Sand::PaintPanel(
-				p,
-				area.marginsRemoved({ Px(2), Px(2), Px(2), Px(2) }),
-				Ui::Sand::Blend(
-					Ui::Sand::Panel(),
-					Ui::Sand::Hover(),
-					light),
-				Px(12));
-		}
-		mark(
-			p,
-			area.topLeft() + QPoint((cell - side) / 2, (cell - side) / 2),
-			id,
-			fg);
-		hit(area, 200 + i, [=] {
-			_mark = id;
-			_packs = false;
-			place();
-		});
-	}
-	_hitClip = QRect();
-	p.restore();
 }
 
 void Desk::paintEveryone(QPainter &p, QRect rect) {
@@ -2513,7 +2181,7 @@ void Desk::paintEveryone(QPainter &p, QRect rect) {
 		Ui::Sand::Sub());
 	const auto text = QRect(rect.x(), rect.y() + Px(30), rect.width(), Px(136));
 	Ui::Sand::PaintPanel(p, text, Ui::Sand::Panel(), Px(20));
-	hit(text, 100, [=] { _text->setFocusFast(); });
+	hit(text, 130, [=] { _text->setFocusFast(); });
 	const auto word = _sure
 		? Word("Really send it to everyone?", "Точно отправить всем?")
 		: Word("Send", "Отправить");
@@ -2522,7 +2190,7 @@ void Desk::paintEveryone(QPainter &p, QRect rect) {
 		QRect(rect.x(), text.y() + text.height() + Px(10), buttonWidth(word), Px(36)),
 		word,
 		true,
-		101,
+		131,
 		[=] { sendAll(); });
 	const auto top = text.y() + text.height() + Px(60);
 	const auto left = rect.y() + rect.height() - top;
@@ -2779,7 +2447,7 @@ void Desk::paintTeam(QPainter &p) {
 			p,
 			QRect(name.x(), row.y() + Px(7), name.width(), Px(20)),
 			key,
-			0,
+			Entry(),
 			13,
 			false);
 		label(
@@ -2800,10 +2468,6 @@ void Desk::paintTeam(QPainter &p) {
 			fresh,
 			kList + index,
 			[=] {
-				if (!connected()) {
-					forEveryone();
-					return;
-				}
 				Post(
 					_controller,
 					(fresh ? u"t+ "_q : u"t- "_q)
@@ -2827,23 +2491,11 @@ int Desk::newBugs() const {
 	return int(_bugs.size());
 }
 
-QDate Desk::till() const {
-	const auto today = QDate::currentDate();
-	switch (_term) {
-	case 1: return today.addDays(7);
-	case 2: return today.addMonths(1);
-	case 3: return today.addYears(1);
-	case -1: return _fixed;
-	}
-	return QDate();
-}
-
 void Desk::open(Page page) {
 	if (_page == page) {
 		return;
 	}
 	_page = page;
-	_packs = false;
 	_sure = false;
 	_scrolling.stop();
 	_scroll = _scrollTo = 0;
@@ -2864,33 +2516,53 @@ void Desk::open(Page page) {
 
 void Desk::choose(uint64 key) {
 	_chosen = key;
-	_packs = false;
 	const auto i = Current().find(key);
-	const auto entry = (i != end(Current())) ? i->second : Entry();
-	_mark = entry.mark ? entry.mark : kOwnMark;
-	_fixed = entry.till;
-	_term = entry.till.isValid() ? -1 : 0;
-	_caption->setText(entry.title);
+	_set = (i != end(Current())) ? i->second : Entry();
+	_now = _set.empty() ? -1 : 0;
+	showCaption();
+}
+
+void Desk::showCaption() {
+	const auto now = _now;
+	const auto title = (now >= 0) ? _set[now].title : QString();
+	_now = -1; // The field tells about this change too.
+	_caption->setText(title);
+	_now = now;
 	place();
 }
 
+// The first press adds a badge, one more press opens it or takes it away.
+void Desk::press(DocumentId id) {
+	const auto i = ranges::find(_set, id, &Given::mark);
+	const auto index = int(i - begin(_set));
+	if (i == end(_set)) {
+		if (int(_set.size()) >= kMarks) {
+			_controller->showToast(Ui::Sand::Word(
+				"Three badges at most.",
+				"Не больше трёх галочек."));
+			return;
+		}
+		_set.push_back({ .mark = id });
+		_now = int(_set.size()) - 1;
+	} else if (index != _now) {
+		_now = index;
+	} else {
+		_set.erase(i);
+		_now = int(_set.size()) - 1;
+	}
+	showCaption();
+}
+
 void Desk::saveChosen() {
-	if (!_chosen || !_mark) {
+	if (!_chosen) {
+		return;
+	} else if (_set.empty()) {
+		if (Current().contains(_chosen)) {
+			takeChosen();
+		}
 		return;
 	}
-	Post(
-		_controller,
-		u"+ "_q
-			+ KeyText(_chosen)
-			+ ' '
-			+ QString::number(_mark)
-			+ ' '
-			+ _caption->getLastText().simplified().left(kTitleLimit)
-			+ MetaLine(_session, till()));
-	if (_term > 0) {
-		_fixed = till();
-		_term = -1;
-	}
+	Post(_controller, Write(_chosen, _set) + MetaLine(_session));
 	if (allowed()) {
 		_controller->showToast(Ui::Sand::Word("Done", "Готово"));
 	}
@@ -2900,6 +2572,8 @@ void Desk::saveChosen() {
 
 void Desk::takeChosen() {
 	const auto key = base::take(_chosen);
+	_set.clear();
+	_now = -1;
 	if (key) {
 		Post(_controller, u"- "_q + KeyText(key) + MetaLine(_session));
 	}
@@ -2911,9 +2585,6 @@ void Desk::sendAll() {
 	const auto text = _text->getLastText().trimmed();
 	if (text.isEmpty()) {
 		_text->setFocusFast();
-		return;
-	} else if (!connected()) {
-		forEveryone();
 		return;
 	} else if (!_sure) {
 		// One wrong press must not reach everybody.
@@ -2953,7 +2624,11 @@ void Desk::refreshRows() {
 		}
 	} else {
 		for (const auto &[key, entry] : Current()) {
-			if (fits(key, entry.title)) {
+			auto titles = QString();
+			for (const auto &given : entry) {
+				titles += given.title + ' ' + SandMarks::Name(given.mark) + ' ';
+			}
+			if (fits(key, titles)) {
 				_given.push_back(key);
 			}
 		}
@@ -3022,37 +2697,6 @@ void Desk::search() {
 	})).fail(crl::guard(this, [=] {
 		_searchRequest = 0;
 		update();
-	})).send();
-}
-
-void Desk::loadPack() {
-	const auto name = PackName(_pack->getLastText());
-	if (name.isEmpty()) {
-		return;
-	}
-	_session->api().request(MTPmessages_GetStickerSet(
-		MTP_inputStickerSetShortName(MTP_string(name)),
-		MTP_int(0) // hash
-	)).done(crl::guard(this, [=](const MTPmessages_StickerSet &result) {
-		result.match([&](const MTPDmessages_stickerSet &data) {
-			auto list = std::vector<DocumentId>();
-			for (const auto &item : data.vdocuments().v) {
-				const auto document = _session->data().processDocument(item);
-				if (document->sticker()) {
-					list.push_back(document->id);
-				}
-			}
-			if (!list.empty()) {
-				_packAll = std::move(list);
-				_packScroll = 0;
-				update(window());
-			}
-		}, [](const MTPDmessages_stickerSetNotModified &) {
-		});
-	})).fail(crl::guard(this, [=] {
-		_controller->showToast(Ui::Sand::Word(
-			"There is no such pack.",
-			"Такой пак не найден."));
 	})).send();
 }
 
@@ -3151,7 +2795,6 @@ void Desk::closeBug(const Bug &bug) {
 void Desk::helpers() {
 	const auto loader = LoaderFor(_session);
 	if (!loader || !loader->channel) {
-		forEveryone();
 		return;
 	}
 	const auto controller = _controller;
@@ -3161,13 +2804,6 @@ void Desk::helpers() {
 		controller,
 		channel,
 		ParticipantsRole::Admins);
-}
-
-void Desk::forEveryone() {
-	if (!LoaderFor(_session) || connected()) {
-		return;
-	}
-	MakeChannel(_controller, crl::guard(this, [=] { update(); }));
 }
 
 int Desk::scrollMax() const {
@@ -3255,10 +2891,7 @@ void Desk::wheelEvent(QWheelEvent *e) {
 		? e->pixelDelta().y()
 		: (e->angleDelta().y() * Px(84) / 120);
 	const auto point = e->position().toPoint();
-	if (_page == Page::Marks && _packs && cardRect().contains(point)) {
-		_packScroll -= delta;
-		update(cardRect());
-	} else if (_rowsRect.contains(point)) {
+	if (_rowsRect.contains(point)) {
 		scrollBy(-delta, !exact);
 	}
 	e->accept();
@@ -3266,12 +2899,7 @@ void Desk::wheelEvent(QWheelEvent *e) {
 
 void Desk::keyPressEvent(QKeyEvent *e) {
 	if (e->key() == Qt::Key_Escape) {
-		if (_packs) {
-			_packs = false;
-			place();
-		} else {
-			hideAnimated();
-		}
+		hideAnimated();
 	}
 }
 
@@ -3323,13 +2951,25 @@ void Start(not_null<Main::Session*> session) {
 	} else {
 		// Invented records for the pictures, the network is closed there.
 		const auto now = TimeId(QDateTime::currentSecsSinceEpoch());
+		const auto &all = SandMarks::All();
+		const auto write = [&](uint64 key, std::vector<Given> list) {
+			return Write(key, list) + u"\n^1000"_q;
+		};
+		const auto till = QDate::currentDate().addMonths(1);
 		auto records = std::vector<Record>{
-			{ 6, now - 120, u"+ c2001 %1 Новости\n^1000"_q.arg(kOwnMark) },
+			{ 7, now - 120, write(ParseKey(u"c2001"_q), {
+				{ all[8], u"Новости Sandgram"_q } }) },
+			{ 6, now - 3000, write(1002, {
+				{ all[0], u"делает Sandgram"_q },
+				{ all[1], QString(), till } }) },
 			{ 5, now - 7200, u"t+ 1003\n^1000"_q },
 			{ 4, now - 90000, u"! Пример сообщения для всех"_q },
-			{ 3, now - 170000, u"+ 1005 %1 Друг\n~20270127 ^1000"_q.arg(
-				kOwnMark) },
-			{ 2, now - 260000, u"+ 1004 %1 Дизайн\n^1000"_q.arg(kOwnMark) },
+			{ 3, now - 170000, write(1005, {
+				{ all[3], u"проверяет сборки"_q, till } }) },
+			{ 2, now - 260000, write(1004, {
+				{ all[4], u"рисует Sandgram"_q },
+				{ all[7], u"с первых версий"_q },
+				{ all[6] } }) },
 		};
 		auto list = List();
 		for (auto i = records.rbegin(); i != records.rend(); ++i) {
@@ -3341,39 +2981,122 @@ void Start(not_null<Main::Session*> session) {
 	}
 }
 
-std::unique_ptr<Ui::Text::CustomEmoji> MakeOwnMark(Fn<void()> update) {
-	return std::make_unique<OwnMark>(std::move(update));
-}
-
-void Play() {
-	const auto now = crl::now();
-	if (now - Played > kPlay) {
-		Played = now;
-	}
-}
-
-DocumentId Mark(not_null<const PeerData*> peer) {
-	const auto user = peer->asUser();
-	if (user && Author(user)) {
-		return kOwnMark;
-	}
-	const auto key = KeyOf(peer);
+std::vector<Given> Marks(not_null<const PeerData*> peer) {
 	const auto &list = Current();
+	const auto key = KeyOf(peer);
 	const auto i = key ? list.find(key) : end(list);
-	return (i != end(list) && !Ended(i->second)) ? i->second.mark : 0;
+	auto result = std::vector<Given>();
+	if (i != end(list)) {
+		for (const auto &given : i->second) {
+			if (!Ended(given)) {
+				result.push_back(given);
+			}
+		}
+	}
+	const auto user = result.empty() ? peer->asUser() : nullptr;
+	if (user && Author(user)) {
+		result.push_back({
+			.mark = SandMarks::All().front(),
+			.title = Ui::Sand::Word("makes Sandgram", "делает Sandgram"),
+		});
+	}
+	return result;
 }
 
-QString Title(not_null<const PeerData*> peer) {
-	const auto user = peer->asUser();
-	if (user && Author(user)) {
-		return Ui::Sand::Word("Sandgram developer", "Разработчик Sandgram");
+int Width(PeerData *peer, int height) {
+	const auto count = peer ? int(Marks(peer).size()) : 0;
+	return count * (height + Px(3)) + (count ? Px(2) : 0);
+}
+
+int Paint(
+		QPainter &p,
+		PeerData *peer,
+		QPoint position,
+		int height,
+		QColor color) {
+	if (!peer) {
+		return 0;
 	}
-	const auto key = KeyOf(peer);
-	const auto &list = Current();
-	const auto i = key ? list.find(key) : end(list);
-	return (i != end(list) && !Ended(i->second))
-		? i->second.title
-		: QString();
+	const auto list = Marks(peer);
+	auto left = position.x();
+	for (const auto &given : list) {
+		SandMarks::Paint(
+			p,
+			QRectF(left, position.y(), height, height),
+			given.mark,
+			color);
+		left += height + Px(3);
+	}
+	return list.empty() ? 0 : (left + Px(2) - position.x());
+}
+
+object_ptr<Ui::RpWidget> Card(
+		not_null<QWidget*> parent,
+		not_null<PeerData*> peer) {
+	auto result = object_ptr<Ui::RpWidget>(parent.get());
+	const auto raw = result.data();
+	const auto row = Px(48);
+	const auto pad = Px(4);
+	const auto count = [=] {
+		const auto size = int(Marks(peer).size());
+		raw->resize(raw->width(), size ? (size * row + 2 * pad) : 0);
+		raw->update();
+	};
+	count();
+	Changes().events() | rpl::on_next(count, raw->lifetime());
+	raw->paintRequest() | rpl::on_next([=] {
+		auto p = QPainter(raw);
+		p.setRenderHint(QPainter::Antialiasing);
+		p.fillRect(raw->rect(), st::windowBg);
+		auto top = pad;
+		for (const auto &given : Marks(peer)) {
+			const auto side = Px(28);
+			SandMarks::Paint(
+				p,
+				QRectF(Px(22), top + (row - side) / 2., side, side),
+				given.mark,
+				Ui::Sand::Fg());
+			auto about = given.title;
+			if (given.till.isValid()) {
+				about += (about.isEmpty() ? QString() : u", "_q)
+					+ Ui::Sand::Word("till ", "до ")
+					+ given.till.toString(u"dd.MM.yyyy"_q);
+			}
+			const auto text = QRect(
+				Px(64),
+				top,
+				raw->width() - Px(80),
+				row);
+			const auto single = about.isEmpty();
+			p.setPen(Ui::Sand::Fg());
+			p.setFont(PanelFont(14, true));
+			p.drawText(
+				single ? text : text.translated(0, -Px(9)),
+				Qt::AlignLeft | Qt::AlignVCenter,
+				SandMarks::Name(given.mark));
+			if (!single) {
+				p.setPen(Ui::Sand::Sub());
+				p.setFont(PanelFont(12, false));
+				p.drawText(
+					text.translated(0, Px(10)),
+					Qt::AlignLeft | Qt::AlignVCenter,
+					p.fontMetrics().elidedText(
+						about,
+						Qt::ElideRight,
+						text.width()));
+			}
+			top += row;
+		}
+	}, raw->lifetime());
+	return result;
+}
+
+rpl::producer<bool> CardShown(not_null<PeerData*> peer) {
+	return rpl::single(rpl::empty) | rpl::then(
+		Changes().events()
+	) | rpl::map([=] {
+		return !Marks(peer).empty();
+	});
 }
 
 bool Admin(not_null<Main::Session*> session) {
@@ -3394,11 +3117,9 @@ void ShowPanel(not_null<Window::SessionController*> controller) {
 	if (Shown) {
 		Shown->hideAnimated();
 	}
-	if (const auto loader = LoaderFor(&controller->session())) {
-		if (loader->channel && loader->channel->canPostMessages()) {
-			// The badges that were waiting for the channel.
-			SendPending(controller);
-		}
+	if (qEnvironmentVariableIsEmpty("SANDGRAM_DEMO")) {
+		// The newest list, and what was waiting goes to everyone.
+		Refresh(&controller->session());
 	}
 	controller->window().hideSettingsAndLayer();
 	Shown = Ui::CreateChild<Desk>(

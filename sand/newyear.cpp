@@ -8,6 +8,7 @@ License: GPL-3.0-or-later with OpenSSL exception, same as Telegram Desktop.
 #include <QtGui/QLinearGradient>
 
 #include "ui/effects/sand.h"
+#include "ui/effects/sand_over.h"
 
 #include <QtCore/QDateTime>
 #include <QtCore/QElapsedTimer>
@@ -200,7 +201,12 @@ public:
 				place();
 				show();
 			} else if (window()->isActiveWindow()) {
-				update(_region);
+				if (!SandOver::Above(this).intersects(_region)
+					&& !_layer.frame(
+						{ _region.begin(), _region.end() },
+						[this](QPainter &p) { paint(p); })) {
+					update(_region);
+				}
 			}
 		});
 		_timer.start(Ui::Sand::Weak() ? 400 : 160);
@@ -219,8 +225,17 @@ protected:
 		}
 		return QWidget::eventFilter(object, e);
 	}
-	void paintEvent(QPaintEvent *) override {
+	void paintEvent(QPaintEvent *e) override {
 		auto p = QPainter(this);
+		_layer.painted(
+			p,
+			e->region(),
+			{ _region.begin(), _region.end() });
+		paint(p);
+	}
+
+private:
+	void paint(QPainter &p) {
 		p.setRenderHint(QPainter::Antialiasing);
 		const auto unit = _unit;
 		auto wire = Ui::Sand::Sub();
@@ -311,6 +326,7 @@ private:
 		raise();
 	}
 
+	SandOver::Layer _layer{ this };
 	std::vector<QPointF> _lamps;
 	QPainterPath _wire;
 	QRegion _region;

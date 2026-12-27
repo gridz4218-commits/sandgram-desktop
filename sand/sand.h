@@ -78,6 +78,9 @@ void SetTypingSparks(bool enabled);
 
 // Weak computers: three times less sand and half of the frames.
 [[nodiscard]] bool Weak();
+
+// While something is scrolled all the decorations wait.
+[[nodiscard]] bool Scrolling();
 void SetWeak(bool enabled);
 
 // What flies from the letters: sand or snowflakes.

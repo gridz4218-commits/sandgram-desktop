@@ -145,28 +145,7 @@ void SandColorize(
 
 
 def badges(S, edit):
-    edit(S('data/data_peer.cpp'),
-        ('#include "data/data_peer.h"\n', '#include "data/data_peer.h"\n\n#include "ui/effects/sand_badges.h"\n'),
-        ('EmojiStatusId PeerData::emojiStatusId() const {\n', 'EmojiStatusId PeerData::emojiStatusId() const {\n	if (const auto mark = SandBadges::Mark(this)) {\n		return EmojiStatusId{ .documentId = mark };\n	}\n'))
-    edit(S('ui/unread_badge.cpp'),
-        ('#include "ui/unread_badge.h"\n', '#include "ui/unread_badge.h"\n\n#include "ui/effects/sand_badges.h"\n'),
-        ('	const auto premiumMark = descriptor.premium\n		&& peer->session().premiumBadgesShown();\n', '	const auto sandMark = (SandBadges::Mark(peer) != 0);\n	const auto premiumMark = descriptor.premium\n		&& (sandMark || peer->session().premiumBadgesShown());\n'),
-        ('		&& (peer->isPremium() || peer->isChannel())\n		&& !peer->hideEmojiStatus();\n', '		&& (sandMark || peer->isPremium() || peer->isChannel())\n		&& (sandMark || !peer->hideEmojiStatus());\n'))
-    edit(S('info/profile/info_profile_badge.cpp'),
-        ('#include "info/profile/info_profile_badge.h"\n', '#include "info/profile/info_profile_badge.h"\n\n#include "ui/effects/sand_badges.h"\n'),
-        ('	) | rpl::map([=](BadgeType badge, EmojiStatusId emojiStatusId) {\n', '	) | rpl::map([=](BadgeType badge, EmojiStatusId emojiStatusId) {\n		if (const auto mark = SandBadges::Mark(peer)) {\n			return Badge::Content{\n				BadgeType::Premium,\n				EmojiStatusId{ .documentId = mark },\n			};\n		}\n'),
-        ('		|| (!_session->premiumBadgesShown()\n', '		|| (!_session->premiumBadgesShown()\n			&& content.emojiStatusId.documentId != SandBadges::kOwnMark\n'))
-    edit(S('info/profile/info_profile_top_bar.cpp'),
-        ('#include "ui/effects/sand.h"\n', '#include "ui/effects/sand.h"\n#include "ui/effects/sand_badges.h"\n'),
-        ('			::Settings::ShowEmojiStatusPremium(controller, peer);\n', '''			if (SandBadges::Mark(peer)) {
-				const auto title = SandBadges::Title(peer);
-				controller->showToast(title.isEmpty()
-					? Ui::Sand::Word("Sandgram badge", "Галочка Sandgram")
-					: Ui::Sand::Word("Sandgram badge: %1", "Галочка Sandgram: %1").arg(title));
-				return;
-			}
-			::Settings::ShowEmojiStatusPremium(controller, peer);
-'''))
+    # The names themselves are changed in fourteen.py.
     edit(S('window/window_filters_menu.cpp'),
         ('#include "ui/effects/sand.h"\n', '#include "ui/effects/sand.h"\n#include "ui/effects/sand_badges.h"\n'),
         ('void FiltersMenu::setupSandMe() {\n', 'void FiltersMenu::setupSandMe() {\n	SandBadges::Start(&_session->session());\n'))
@@ -185,7 +164,7 @@ def figures(S, edit):
         ('#include "ui/effects/sand.h"\n', '#include "ui/effects/sand.h"\n#include "ui/effects/sand_badges.h"\n#include "core/file_utilities.h"\n#include "mainwidget.h"\n#include "ui/widgets/fields/input_field.h"\n'),
         ('void BuildInterfaceScale(SectionBuilder &builder);\n', OWN + 'void BuildInterfaceScale(SectionBuilder &builder);\n'),
         ('	builder.addSkip();\n	builder.addDivider();\n	builder.addSkip();\n	builder.addSubsectionTitle(rpl::single(Ui::Sand::Word("Sand", "Песок")));\n', PROFILE + '	builder.addSkip();\n	builder.addDivider();\n	builder.addSkip();\n	builder.addSubsectionTitle(rpl::single(Ui::Sand::Word("Sand", "Песок")));\n'),
-        ('	builder.addSkip();\n	builder.addDividerText(rpl::single(Ui::Sand::Word("Sandgram 0.12 by woyd", "Sandgram 0.12, автор woyd")));\n', ADMIN + '	builder.addSkip();\n	builder.addDividerText(rpl::single(Ui::Sand::Word("Sandgram 0.12 by woyd", "Sandgram 0.12, автор woyd")));\n'))
+        ('	builder.addSkip();\n	builder.addDividerText(rpl::single(Ui::Sand::Word("Sandgram 0.13 by woyd", "Sandgram 0.13, автор woyd")));\n', ADMIN + '	builder.addSkip();\n	builder.addDividerText(rpl::single(Ui::Sand::Word("Sandgram 0.13 by woyd", "Sandgram 0.13, автор woyd")));\n'))
 
 
 OWN = r"""void SandWordBox(

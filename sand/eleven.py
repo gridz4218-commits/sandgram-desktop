@@ -45,8 +45,8 @@ def navigation(S, edit):
 			"Скрывает номер только на этом устройстве. Видимость для других задаётся в настройках конфиденциальности Telegram.")));'''),
         ('	if (SandBadges::Admin(builder.session())) {\n		builder.addSkip();\n		builder.addDivider();\n		builder.addSkip();',
          '	if (SandBadges::Admin(builder.session())) {\n		builder.addDivider();'),
-        ('	builder.addSkip();\n	builder.addDividerText(rpl::single(Ui::Sand::Word("Sandgram 0.12',
-         '	builder.addDividerText(rpl::single(Ui::Sand::Word("Sandgram 0.12'),
+        ('	builder.addSkip();\n	builder.addDividerText(rpl::single(Ui::Sand::Word("Sandgram 0.13',
+         '	builder.addDividerText(rpl::single(Ui::Sand::Word("Sandgram 0.13'),
         ('	builder.addSubsectionTitle(rpl::single(Ui::Sand::Word("Background shape", "Фигура на фоне")));',
          '''	builder.addSubsectionTitle(rpl::single(Ui::Sand::Word(
 		"Appearance and effects", "Оформление и эффекты")));'''))

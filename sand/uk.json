@@ -135,10 +135,6 @@
     "Готово",
     "lng_box_done"
   ],
-  "Done, now everyone sees the badges": [
-    "Готово, тепер значки бачать усі",
-    ""
-  ],
   "Eclipse": [
     "Затемнення",
     ""
@@ -419,20 +415,8 @@
     "Пісок із кнопок",
     ""
   ],
-  "Sandgram 0.12 by woyd": [
-    "Sandgram 0.12 від woyd",
-    ""
-  ],
-  "Sandgram badge": [
-    "Значок Sandgram",
-    ""
-  ],
-  "Sandgram badge: %1": [
-    "Значок Sandgram: %1",
-    ""
-  ],
-  "Sandgram developer": [
-    "Розробник Sandgram",
+  "Sandgram 0.13 by woyd": [
+    "Sandgram 0.13 від woyd",
     ""
   ],
   "Save": [
@@ -446,10 +430,6 @@
   "Saved": [
     "Збережене",
     "lng_saved_messages"
-  ],
-  "Saved here. The others will see it when the channel is ready.": [
-    "Збережено локально. Інші побачать це, коли канал буде готовий.",
-    ""
   ],
   "Send": [
     "Надіслати",
@@ -466,10 +446,6 @@
   "Settings": [
     "Налаштування",
     "lng_menu_settings"
-  ],
-  "Show to everyone": [
-    "Показати всім",
-    ""
   ],
   "Sleep timer": [
     "Таймер сну",
@@ -503,10 +479,6 @@
     "Зараз Telegram не дозволяє публікувати тут історії",
     ""
   ],
-  "Telegram refused: ": [
-    "Telegram відхилив запит: ",
-    ""
-  ],
   "Text": [
     "Текст",
     "lng_notification_show_text"
@@ -529,10 +501,6 @@
   ],
   "The queue is empty.": [
     "Черга порожня.",
-    ""
-  ],
-  "There is no such pack.": [
-    "Такого набору немає.",
     ""
   ],
   "There is only one account here": [
@@ -895,10 +863,6 @@
     "Ім’я, @ім’я, посилання або ID",
     ""
   ],
-  "Link to an emoji pack": [
-    "Посилання на набір емодзі",
-    ""
-  ],
   "Text for everyone": [
     "Текст для всіх",
     ""
@@ -925,10 +889,6 @@
   ],
   "Everyone sees the badges": [
     "Галочки бачать усі",
-    ""
-  ],
-  "Only you see the badges": [
-    "Бачите лише ви",
     ""
   ],
   "with a badge": [
@@ -975,10 +935,6 @@
     "Виберіть ліворуч або знайдіть людину чи канал: ім’я, @ім’я, посилання, ID.",
     ""
   ],
-  "Paste a link to an emoji pack and press Enter.": [
-    "Вставте посилання на набір емодзі й натисніть Enter.",
-    ""
-  ],
   "Really send it to everyone?": [
     "Справді надіслати всім?",
     ""
@@ -1001,6 +957,62 @@
   ],
   "Remove": [
     "Прибрати",
+    ""
+  ],
+  "Choose badges, up to three.": [
+    "Виберіть галочки, до трьох.",
+    ""
+  ],
+  "makes Sandgram": [
+    "робить Sandgram",
+    ""
+  ],
+  "Three badges at most.": [
+    "Не більше трьох галочок.",
+    ""
+  ],
+  "Saved. It goes to everyone as soon as Telegram connects.": [
+    "Збережено. Надійде всім, щойно підключиться Telegram.",
+    ""
+  ],
+  "Connecting...": [
+    "Підключаюся…",
+    ""
+  ],
+  "Sandgram": [
+    "Sandgram",
+    ""
+  ],
+  "Developer": [
+    "Розробник",
+    ""
+  ],
+  "Verified": [
+    "Перевірений",
+    ""
+  ],
+  "Tester": [
+    "Тестувальник",
+    ""
+  ],
+  "Designer": [
+    "Дизайнер",
+    ""
+  ],
+  "Supporter": [
+    "Підтримав",
+    ""
+  ],
+  "First hundred": [
+    "Перші 100",
+    ""
+  ],
+  "Friend": [
+    "Друг",
+    ""
+  ],
+  "Musician": [
+    "Музикант",
     ""
   ]
 }

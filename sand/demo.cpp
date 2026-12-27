@@ -11,6 +11,8 @@ License: GPL-3.0-or-later with OpenSSL exception, same as Telegram Desktop.
 #include "data/data_folder.h"
 #include "data/data_peer_id.h"
 #include "data/data_session.h"
+#include "data/data_emoji_statuses.h"
+#include "data/data_user.h"
 #include "ui/effects/sand_badges.h"
 #include "data/data_user.h"
 #include "history/history.h"
@@ -388,6 +390,20 @@ void StartDemo() {
 				}
 				Window::Theme::KeepApplied();
 			}
+			const auto dress = [&](uint64 id, QColor center, QColor edge) {
+				// The colors of real gifts, without their pictures.
+				auto gift = std::make_shared<Data::EmojiStatusCollectible>();
+				gift->id = id;
+				gift->title = u"Example"_q;
+				gift->centerColor = center;
+				gift->edgeColor = edge;
+				gift->patternColor = edge.darker(140);
+				gift->textColor = QColor(255, 255, 255);
+				controller->session().data().user(UserId(id))->setEmojiStatus(
+					EmojiStatusId{ .collectible = gift });
+			};
+			dress(1002, QColor(0x9d, 0x70, 0xc2), QColor(0x7a, 0x4c, 0x9f));
+			dress(1004, QColor(0xe0, 0x67, 0x95), QColor(0xc7, 0x45, 0x7a));
 			controller->showPeerHistory(peerFromUser(UserId(1001)));
 			if (!qEnvironmentVariableIsEmpty("SANDGRAM_DESK")) {
 				SandBadges::ShowPanel(controller);

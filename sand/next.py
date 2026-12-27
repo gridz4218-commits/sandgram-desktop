@@ -716,7 +716,7 @@ void TopBarActionButton::paintEvent(QPaintEvent *e) {
         text = body(text, 'std::optional<Data::ColorProfileSet> TopBar::effectiveColorProfile() const {', 'std::optional<Data::ColorProfileSet> TopBar::effectiveColorProfile() const {\n	return std::nullopt;\n}\n')
         a = text.index('auto TopBar::effectiveCollectible() const')
         b = text.index('\n}\n', a) + 3
-        text = text[:a] + 'auto TopBar::effectiveCollectible() const\n-> std::shared_ptr<Data::EmojiStatusCollectible> {\n	return nullptr;\n}\n' + text[b:]
+        text = text[:a] + 'auto TopBar::effectiveCollectible() const\n-> std::shared_ptr<Data::EmojiStatusCollectible> {\n	return _localCollectible\n		? _localCollectible\n		: _peer->emojiStatusId().collectible;\n}\n' + text[b:]
         text = text.replace('QRect TopBar::userpicGeometry() const {\n', '''float64 TopBar::sandOpened() const {
 	const auto value = _sandOpenAnimation.value(_sandOpen ? 1. : 0.);
 	return value * value * (3. - 2. * value);
@@ -1210,7 +1210,7 @@ void BuildSandgram(SectionBuilder &builder) {
 		}, lines->lifetime());
 	}
 	builder.addSkip();
-	builder.addDividerText(rpl::single(Ui::Sand::Word("Sandgram 0.12 by woyd", "Sandgram 0.12, автор woyd")));
+	builder.addDividerText(rpl::single(Ui::Sand::Word("Sandgram 0.13 by woyd", "Sandgram 0.13, автор woyd")));
 }
 
 """

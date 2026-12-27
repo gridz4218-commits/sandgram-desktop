@@ -138,34 +138,6 @@ def deleted(S):
 
 
 def badge(S, edit, include):
-    path = S('data/stickers/data_custom_emoji.cpp')
-    edit(path,
-        ('#include "data/stickers/data_custom_emoji.h"\n', '#include "data/stickers/data_custom_emoji.h"\n\n#include "ui/effects/sand_badges.h"\n'),
-        ('''		SizeTag tag,
-		int sizeOverride) {
-	return create(documentId, std::move(update), tag, sizeOverride, [&] {
-''', '''		SizeTag tag,
-		int sizeOverride) {
-	if (documentId == SandBadges::kOwnMark) {
-		return SandBadges::MakeOwnMark(std::move(update));
-	}
-	return create(documentId, std::move(update), tag, sizeOverride, [&] {
-'''))
-    edit(S('info/profile/info_profile_top_bar.cpp'),
-        ('				const auto title = SandBadges::Title(peer);\n', '				SandBadges::Play();\n				const auto title = SandBadges::Title(peer);\n'))
-    path = S('history/view/history_view_top_bar_widget.cpp')
-    edit(path,
-        ('#include "ui/effects/sand.h"\n', '#include "ui/effects/sand.h"\n#include "ui/effects/sand_badges.h"\n'),
-        ('	_sandVideo->setAccessibleName(', '''	events() | rpl::filter([](not_null<QEvent*> e) {
-		return (e->type() == QEvent::Enter);
-	}) | rpl::on_next([=] {
-		const auto peer = titleNamePeer();
-		if (peer && SandBadges::Mark(peer)) {
-			SandBadges::Play();
-			update();
-		}
-	}, lifetime());
-	_sandVideo->setAccessibleName('''))
     edit(S('history/view/history_view_send_action.h'),
         ('	bool paint(\n', '	[[nodiscard]] int sandWidth() const {\n		return _sendActionAnimation\n			? (_sendActionAnimation.width() + _sendActionText.maxWidth())\n			: 0;\n	}\n	bool paint(\n'))
 
