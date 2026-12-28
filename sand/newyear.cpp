@@ -294,10 +294,10 @@ private:
 		setGeometry(parentWidget()->rect());
 		_unit = std::max(Ui::Sand::Gap() / 6., 1.);
 		const auto inner = QRectF(rect()).marginsRemoved({
-			_unit * 4.,
-			_unit * 10.,
-			_unit * 8.,
-			_unit * 20. });
+			_unit * 3.,
+			_unit * 6.,
+			_unit * 5.,
+			_unit * 14. });
 		_lamps.clear();
 		_region = QRegion();
 		_wire = QPainterPath();
@@ -609,7 +609,7 @@ void Garland(QWidget *widget) {
 	}
 }
 
-void PaintHat(QPainter &p, const QRectF &circle) {
+void PaintHat(QPainter &p, const QRectF &circle, double top) {
 	const auto r = circle.width() / 2.;
 	p.save();
 	p.setRenderHint(QPainter::Antialiasing);
@@ -619,6 +619,12 @@ void PaintHat(QPainter &p, const QRectF &circle) {
 	line.setWidthF(std::max(r * 0.02, 0.6));
 	p.setPen(line);
 	p.setBrush(QColor(218, 218, 223));
+	if (circle.y() - top < r * 0.76) {
+		// The hat is lower where there is no place above the photo.
+		const auto scale = 0.8;
+		p.translate(-r * 0.12 * (1. - scale), -r * 0.88 * (1. - scale));
+		p.scale(scale, scale);
+	}
 	auto body = QPainterPath(QPointF(-r * 0.7, -r * 0.7));
 	body.quadTo(QPointF(-r * 0.3, -r * 1.62), QPointF(r * 0.72, -r * 1.4));
 	body.quadTo(QPointF(r * 0.46, -r * 1.12), QPointF(r * 0.7, -r * 0.7));

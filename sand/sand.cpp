@@ -661,6 +661,7 @@ private:
 	double _shown = 0.;
 	double _cost = 0.;
 	int _heavy = 0;
+	bool _covered = false;
 
 };
 
@@ -738,6 +739,18 @@ void Air::step() {
 	_last = now;
 	if (!window()->isActiveWindow() || !isVisible()) {
 		return;
+	}
+	if (SandOver::Covered(parentWidget())) {
+		// No snow over the settings, the player and other cards.
+		if (!_covered) {
+			_covered = true;
+			_flakes.clear();
+			update();
+		}
+		return;
+	} else if (_covered) {
+		_covered = false;
+		_shown = 0.;
 	}
 	const auto above = SandOver::Above(this);
 	if (above.contains(rect())
@@ -2305,8 +2318,8 @@ void Fade(QWidget *scroll, bool under) {
 
 void PaintHeadShade(QPainter &p, QRect rect) {
 	auto gradient = QLinearGradient(rect.topLeft(), rect.bottomLeft());
-	gradient.setColorAt(0., WithAlpha(Bg(), 0.88));
-	gradient.setColorAt(0.9, WithAlpha(Bg(), 0.86));
+	gradient.setColorAt(0., WithAlpha(Bg(), 0.95));
+	gradient.setColorAt(0.93, WithAlpha(Bg(), 0.94));
 	gradient.setColorAt(1., WithAlpha(Bg(), kUnderEnd));
 	p.fillRect(rect, gradient);
 }
@@ -2315,27 +2328,61 @@ void PaintUnderShade(QPainter &p, QRect rect) {
 	p.fillRect(rect, WithAlpha(Bg(), kUnderEnd));
 }
 
-void PaintUnder(QPainter &p, QWidget *list, QRect part, QPoint to) {
-	// Straight to the painter of another widget it is shifted.
+const QImage &ListPiece(QWidget *list, QRect part, int slot) {
+	struct Piece {
+		QPointer<QWidget> list;
+		QRect part;
+		QSize size;
+		QImage now;
+		QImage was;
+	};
+	static auto Pieces = std::array<Piece, 2>();
+	auto &piece = Pieces[slot];
 	const auto ratio = style::DevicePixelRatio();
 	const auto need = part.size() * ratio;
-	// The same picture for all the frames, a new one is slow while scrolling.
-	static auto Image = QImage();
-	if (Image.width() < need.width()
-		|| Image.height() < need.height()
-		|| Image.devicePixelRatio() != ratio) {
-		Image = QImage(
-			need.expandedTo(Image.size()),
-			QImage::Format_ARGB32_Premultiplied);
-		Image.setDevicePixelRatio(ratio);
+	const auto good = Scrolling()
+		&& (piece.list == list)
+		&& (piece.size == list->size())
+		&& (piece.part.x() == part.x())
+		&& (piece.part.width() == part.width())
+		&& piece.part.intersects(part);
+	if (good && piece.part == part) {
+		return piece.now;
 	}
-	{
-		auto q = QPainter(&Image);
+	std::swap(piece.now, piece.was);
+	if (piece.now.size() != need || piece.now.devicePixelRatio() != ratio) {
+		piece.now = QImage(need, QImage::Format_ARGB32_Premultiplied);
+		piece.now.setDevicePixelRatio(ratio);
+	}
+	piece.now.fill(Qt::transparent);
+	auto fresh = QRegion(part);
+	if (good) {
+		const auto common = part.intersected(piece.part);
+		auto q = QPainter(&piece.now);
 		q.setCompositionMode(QPainter::CompositionMode_Source);
-		q.fillRect(QRect(QPoint(), part.size()), Qt::transparent);
+		q.drawImage(
+			common.topLeft() - part.topLeft(),
+			piece.was,
+			QRect(
+				(common.topLeft() - piece.part.topLeft()) * ratio,
+				common.size() * ratio));
+		fresh -= common;
 	}
-	list->render(&Image, QPoint(), QRegion(part), QWidget::RenderFlags());
-	p.drawImage(QRect(to, part.size()), Image, QRect(QPoint(), need));
+	piece.list = list;
+	piece.part = part;
+	piece.size = list->size();
+	if (!fresh.isEmpty()) {
+		list->render(
+			&piece.now,
+			fresh.boundingRect().topLeft() - part.topLeft(),
+			fresh,
+			QWidget::RenderFlags());
+	}
+	return piece.now;
+}
+
+void PaintUnder(QPainter &p, QWidget *list, QRect part, QPoint to) {
+	p.drawImage(to, ListPiece(list, part, 0));
 }
 
 QColor MainColor(const QImage &picture) {

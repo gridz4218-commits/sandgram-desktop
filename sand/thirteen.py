@@ -104,7 +104,7 @@ void Message::paintFromName("""))
 		if (!_topicIconView
 			&& !_savedMessages
 			&& SandNewYear::On(SandNewYear::Thing::Hat)) {
-			SandNewYear::PaintHat(p, geometry);
+			SandNewYear::PaintHat(p, geometry, 0.);
 		}
 """))
     pins(S, edit)

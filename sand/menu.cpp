@@ -25,6 +25,7 @@ License: GPL-3.0-or-later with OpenSSL exception, same as Telegram Desktop.
 #include "ui/abstract_button.h"
 #include "ui/effects/animations.h"
 #include "ui/effects/sand.h"
+#include "ui/effects/sand_over.h"
 #include "ui/effects/sand_badges.h"
 #include "ui/effects/sand_player.h"
 #include "ui/effects/sand_holiday.h"
@@ -721,6 +722,7 @@ Overlay::Overlay(
 , _center(center)
 , _card(this, controller) {
 	setFocusPolicy(Qt::StrongFocus);
+	SandOver::Cover(this);
 	static_cast<Ui::RpWidget*>(parent)->sizeValue(
 	) | rpl::on_next([=](QSize size) {
 		setGeometry(QRect(QPoint(), size));

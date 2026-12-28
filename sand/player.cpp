@@ -36,6 +36,7 @@ License: GPL-3.0-or-later with OpenSSL exception, same as Telegram Desktop.
 #include "styles/style_dialogs.h"
 #include "styles/style_sand.h"
 #include "ui/effects/sand_soft.h"
+#include "ui/effects/sand_over.h"
 #include "ui/image/image.h"
 #include "ui/painter.h"
 #include "ui/rp_widget.h"
@@ -51,6 +52,9 @@ License: GPL-3.0-or-later with OpenSSL exception, same as Telegram Desktop.
 #include <QtGui/QPainterPath>
 #include <QtGui/QWheelEvent>
 #include <QtSvg/QSvgRenderer>
+
+#include <map>
+#include <tuple>
 
 namespace SandPlayer {
 namespace {
@@ -185,6 +189,17 @@ void PaintMorph(
 // The cover and its color.
 class Cover final {
 public:
+	// A long list does not load all of its pictures at once, only those
+	// that were really shown.
+	void later(DocumentData *document, FullMsgId context) {
+		_later = document;
+		_context = context;
+	}
+	void wake() {
+		if (const auto document = std::exchange(_later, nullptr)) {
+			set(document, _context);
+		}
+	}
 	void set(DocumentData *document, FullMsgId context) {
 		if (_document == document) {
 			refresh();
@@ -245,37 +260,26 @@ public:
 		p.save();
 		p.setRenderHint(QPainter::Antialiasing);
 		p.setRenderHint(QPainter::SmoothPixmapTransform);
-		auto path = QPainterPath();
-		path.addRoundedRect(area, radius, radius);
 		if (_image.isNull()) {
-			auto back = QLinearGradient(area.topLeft(), area.bottomRight());
-			const auto bg = Ui::Sand::Panel();
-			const auto fg = Ui::Sand::Fg();
-			back.setColorAt(0., Ui::Sand::Blend(bg, fg, 0.13));
-			back.setColorAt(1., Ui::Sand::Blend(bg, fg, 0.03));
-			p.fillPath(path, back);
-			const auto cut = area.width() * 0.28;
-			PaintSign(
-				p,
-				QRectF(area).marginsRemoved({ cut, cut, cut, cut }),
-				Sign::Note,
-				Ui::Sand::Blend(bg, fg, 0.8));
+			p.drawImage(area, Empty(area.size(), radius));
 		} else {
 			// Scaled once, the player is repainted many times.
 			const auto size = area.size() * style::DevicePixelRatio();
-			if (_scaled.size() != size) {
-				_scaled = _image.scaled(
+			if (_scaled.size() != size || _radius != radius) {
+				_radius = radius;
+				_scaled = QImage(size, QImage::Format_ARGB32_Premultiplied);
+				_scaled.fill(Qt::transparent);
+				auto q = QPainter(&_scaled);
+				q.setRenderHint(QPainter::Antialiasing);
+				q.setPen(Qt::NoPen);
+				q.setBrush(QBrush(_image.scaled(
 					size,
 					Qt::IgnoreAspectRatio,
-					Qt::SmoothTransformation);
+					Qt::SmoothTransformation)));
+				const auto round = radius * style::DevicePixelRatio();
+				q.drawRoundedRect(QRect(QPoint(), size), round, round);
 			}
-			auto brush = QBrush(_scaled);
-			auto shift = QTransform::fromTranslate(area.x(), area.y());
-			shift.scale(
-				area.width() / double(_scaled.width()),
-				area.height() / double(_scaled.height()));
-			brush.setTransform(shift);
-			p.fillPath(path, brush);
+			p.drawImage(area, _scaled);
 		}
 		p.restore();
 	}
@@ -287,10 +291,50 @@ public:
 	}
 
 private:
+	// The same for all the tracks without a picture.
+	[[nodiscard]] static const QImage &Empty(QSize size, int radius) {
+		static auto Cache = std::map<
+			std::tuple<int, int, QRgb, QRgb>,
+			QImage>();
+		const auto bg = Ui::Sand::Panel();
+		const auto fg = Ui::Sand::Fg();
+		if (Cache.size() > 24) {
+			Cache.clear();
+		}
+		auto &result = Cache[{ size.width(), radius, bg.rgb(), fg.rgb() }];
+		if (result.isNull()) {
+			const auto ratio = style::DevicePixelRatio();
+			result = QImage(
+				size * ratio,
+				QImage::Format_ARGB32_Premultiplied);
+			result.setDevicePixelRatio(ratio);
+			result.fill(Qt::transparent);
+			auto q = QPainter(&result);
+			q.setRenderHint(QPainter::Antialiasing);
+			const auto area = QRectF(QPointF(), QSizeF(size));
+			auto back = QLinearGradient(area.topLeft(), area.bottomRight());
+			back.setColorAt(0., Ui::Sand::Blend(bg, fg, 0.13));
+			back.setColorAt(1., Ui::Sand::Blend(bg, fg, 0.03));
+			q.setPen(Qt::NoPen);
+			q.setBrush(back);
+			q.drawRoundedRect(area, radius, radius);
+			const auto cut = area.width() * 0.28;
+			PaintSign(
+				q,
+				area.marginsRemoved({ cut, cut, cut, cut }),
+				Sign::Note,
+				Ui::Sand::Blend(bg, fg, 0.8));
+		}
+		return result;
+	}
+
 	DocumentData *_document = nullptr;
+	DocumentData *_later = nullptr;
+	FullMsgId _context;
 	std::shared_ptr<Data::DocumentMedia> _media;
 	QImage _image;
 	mutable QImage _scaled;
+	mutable int _radius = 0;
 	QColor _tint;
 
 };
@@ -403,7 +447,37 @@ struct Track {
 	DocumentData *document = nullptr;
 	FullMsgId id;
 	std::shared_ptr<Cover> cover;
+	Names names;
+
+	// The words are cut to the width once, not in each frame.
+	mutable int cut = -1;
+	mutable QString title;
+	mutable QString performer;
 };
+
+// The covers of the same tracks are kept when the list changes.
+[[nodiscard]] std::map<DocumentData*, std::shared_ptr<Cover>> CoversOf(
+		const std::vector<Track> &tracks) {
+	auto result = std::map<DocumentData*, std::shared_ptr<Cover>>();
+	for (const auto &track : tracks) {
+		result.emplace(track.document, track.cover);
+	}
+	return result;
+}
+
+// A long list for the measurements, only in the example chats.
+void AddExamples(std::vector<Track> &tracks) {
+	static const auto Count = qEnvironmentVariableIsEmpty("SANDGRAM_DEMO")
+		? 0
+		: qEnvironmentVariableIntValue("SANDGRAM_TRACKS");
+	const auto from = tracks.size();
+	for (auto i = 0; from && int(tracks.size()) < Count; ++i) {
+		auto copy = tracks[i % from];
+		copy.cover = std::make_shared<Cover>();
+		copy.cover->later(copy.document, copy.id);
+		tracks.push_back(std::move(copy));
+	}
+}
 
 // Three small lines move while the music plays.
 void PaintBars(QPainter &p, QRectF area, const QColor &color, double play) {
@@ -454,6 +528,7 @@ void PaintTrack(
 		Ui::Sand::PaintPanel(p, row, back, Px(18));
 	}
 	const auto photo = TrackPhoto(row);
+	track.cover->wake();
 	track.cover->paintSquare(p, photo, Px(12));
 	const auto cover = std::max(active, over);
 	if (cover > 0.) {
@@ -474,7 +549,6 @@ void PaintTrack(
 		}
 		p.setOpacity(was);
 	}
-	const auto names = NamesFor(track.document);
 	const auto left = photo.x() + photo.width() + Px(10);
 	p.setFont(Font(12));
 	const auto time = DurationText(track.document);
@@ -486,16 +560,30 @@ void PaintTrack(
 		Qt::AlignLeft | Qt::AlignVCenter,
 		time);
 	const auto wide = right - timeWidth - Px(10) - left;
+	const auto fresh = (track.cut != wide);
+	if (fresh) {
+		track.cut = wide;
+		track.performer = p.fontMetrics().elidedText(
+			track.names.performer,
+			Qt::ElideRight,
+			wide);
+	}
 	p.drawText(
 		QRect(left, row.y() + Px(29), wide, Px(17)),
 		Qt::AlignLeft | Qt::AlignVCenter,
-		p.fontMetrics().elidedText(names.performer, Qt::ElideRight, wide));
+		track.performer);
 	p.setPen(fg);
 	p.setFont(Font(13, true));
+	if (fresh) {
+		track.title = p.fontMetrics().elidedText(
+			track.names.title,
+			Qt::ElideRight,
+			wide);
+	}
 	p.drawText(
 		QRect(left, row.y() + Px(10), wide, Px(19)),
 		Qt::AlignLeft | Qt::AlignVCenter,
-		p.fontMetrics().elidedText(names.title, Qt::ElideRight, wide));
+		track.title);
 }
 
 // Pauses the music after the chosen time.
@@ -869,6 +957,9 @@ private:
 	QColor _tintWas;
 	bool _playing = false;
 	bool _hiding = false;
+	SandOver::Below _below{ this };
+	QImage _base; // The card without the rows, for the scrolling.
+	bool _apart = false;
 
 };
 
@@ -884,8 +975,16 @@ Panel::Panel(
 	setFocusPolicy(Qt::StrongFocus);
 	setMouseTracking(true);
 	setAccessibleName(Word("Player", "Плеер"));
+	SandOver::Cover(this);
+	hide();
+	setGeometry(parent->rect());
+	_below.take();
 	static_cast<Ui::RpWidget*>(parent)->sizeValue(
 	) | rpl::on_next([=](QSize size) {
+		if (this->size() != size) {
+			_below.forget();
+			_base = QImage();
+		}
 		setGeometry(QRect(QPoint(), size));
 	}, lifetime());
 
@@ -1203,26 +1302,27 @@ void Panel::refreshCurrent() {
 }
 
 void Panel::refreshTracks() {
-	auto was = base::take(_tracks);
+	auto was = CoversOf(base::take(_tracks));
 	const auto push = [&](HistoryItem *item) {
 		const auto media = item ? item->media() : nullptr;
 		const auto document = media ? media->document() : nullptr;
 		if (!document || !document->isSong()) {
 			return;
 		}
-		auto cover = std::shared_ptr<Cover>();
-		for (const auto &old : was) {
-			if (old.document == document) {
-				cover = old.cover;
-				break;
-			}
-		}
+		auto &cover = was[document];
 		if (!cover) {
 			cover = std::make_shared<Cover>();
-			cover->set(document, item->fullId());
+			cover->later(document, item->fullId());
 		}
-		_tracks.push_back({ item, document, item->fullId(), cover });
+		_tracks.push_back({
+			.item = item,
+			.document = document,
+			.id = item->fullId(),
+			.cover = cover,
+			.names = NamesFor(document),
+		});
 	};
+	_base = QImage();
 	if (_mine) {
 		const auto self = _controller->session().userPeerId();
 		auto &music = _controller->session().data().savedMusic();
@@ -1234,6 +1334,7 @@ void Panel::refreshTracks() {
 			push(item);
 		}
 	}
+	AddExamples(_tracks);
 	clampScroll();
 	update();
 }
@@ -1253,6 +1354,35 @@ void Panel::paintEvent(QPaintEvent *e) {
 	}
 	auto p = QPainter(this);
 	p.setRenderHint(QPainter::Antialiasing);
+	const auto rows = list();
+	const auto quiet = (shown == 1.)
+		&& wide()
+		&& !_change.animating()
+		&& !_hiding;
+	if (quiet && rows.contains(e->rect())) {
+		// Only the list has moved, all the rest is ready.
+		if (_base.isNull()) {
+			const auto ratio = style::DevicePixelRatio();
+			_base = QImage(rows.size() * ratio, QImage::Format_RGB32);
+			_base.setDevicePixelRatio(ratio);
+			_base.fill(Qt::black);
+			auto q = QPainter(&_base);
+			q.setRenderHint(QPainter::Antialiasing);
+			q.translate(-rows.topLeft());
+			q.setClipRect(rows);
+			_apart = true;
+			paintCard(q);
+			paintSide(q);
+			_apart = false;
+		}
+		p.drawImage(rows.topLeft(), _base);
+		paintList(p);
+		_soft.start();
+		return;
+	} else if (e->rect().intersects(rows)) {
+		_base = QImage();
+	}
+	_below.paint(p, e->rect());
 	p.fillRect(e->rect(), QColor(0, 0, 0, int(150 * shown)));
 	const auto area = card();
 	if (shown < 1.) {
@@ -1593,7 +1723,9 @@ void Panel::paintSide(QPainter &p) {
 	tab(Zone::TabQueue, Word("Queue", "Очередь"), 1. - mine);
 	tab(Zone::TabMine, Word("My music", "Моя музыка"), mine);
 	tab(Zone::TabChat, Word("From the chat", "Из чата"), 0.);
-	paintList(p);
+	if (!_apart) {
+		paintList(p);
+	}
 
 	const auto &settings = Core::App().settings();
 	const auto volume = zone(Zone::Volume);
@@ -1865,7 +1997,10 @@ void Panel::wheelEvent(QWheelEvent *e) {
 			: (e->angleDelta().y() * Px(84) / 120);
 		const auto wanted = _scrollTo - delta;
 		scrollTo(wanted, !exact);
-		if (_mine && wanted > _scrollTo) {
+		const auto rest = int(_tracks.size()) * Px(56)
+			- list().height()
+			- _scrollTo;
+		if (_mine && delta < 0 && rest < Px(280)) {
 			_controller->session().data().savedMusic().loadMore(
 				_controller->session().userPeerId());
 		}
@@ -1893,6 +2028,7 @@ void Panel::hideAnimated() {
 	}
 	_hiding = true;
 	_timer.cancel();
+	_below.forget();
 	if (hasFocus()) {
 		_controller->widget()->setInnerFocus();
 	}
@@ -2001,6 +2137,7 @@ Section::Section(
 , _soft([=](int key) { repaint(key); }) {
 	setMouseTracking(true);
 	setAccessibleName(Word("Music", "Музыка"));
+	setAttribute(Qt::WA_OpaquePaintEvent);
 
 	_field->changes() | rpl::on_next([=] {
 		_searchTimer.callOnce((_tab == Tab::Chats) ? 350 : 60);
@@ -2259,7 +2396,7 @@ void Section::loadChats(bool more) {
 }
 
 void Section::refresh() {
-	auto was = base::take(_tracks);
+	auto was = CoversOf(base::take(_tracks));
 	const auto push = [&](HistoryItem *item) {
 		const auto media = item ? item->media() : nullptr;
 		const auto document = media ? media->document() : nullptr;
@@ -2273,18 +2410,18 @@ void Section::refresh() {
 				return;
 			}
 		}
-		auto cover = std::shared_ptr<Cover>();
-		for (const auto &old : was) {
-			if (old.document == document) {
-				cover = old.cover;
-				break;
-			}
-		}
+		auto &cover = was[document];
 		if (!cover) {
 			cover = std::make_shared<Cover>();
-			cover->set(document, item->fullId());
+			cover->later(document, item->fullId());
 		}
-		_tracks.push_back({ item, document, item->fullId(), cover });
+		_tracks.push_back({
+			.item = item,
+			.document = document,
+			.id = item->fullId(),
+			.cover = cover,
+			.names = NamesFor(document),
+		});
 	};
 	auto &data = _controller->session().data();
 	if (_tab == Tab::Mine) {
@@ -2306,6 +2443,7 @@ void Section::refresh() {
 			}
 		}
 	}
+	AddExamples(_tracks);
 	_scroll = std::clamp(_scroll, 0, maxScroll());
 	_scrollTo = std::clamp(_scrollTo, 0, maxScroll());
 	update();
@@ -2330,6 +2468,7 @@ void Section::animate(bool show) {
 	_cache = Ui::GrabWidget(this);
 	_field->hide();
 	_hiding = !show;
+	setAttribute(Qt::WA_OpaquePaintEvent, false);
 	_shown.start([=] {
 		update();
 		if (_shown.animating()) {
@@ -2341,6 +2480,7 @@ void Section::animate(bool show) {
 			deleteLater();
 		} else {
 			_field->setVisible(!narrow());
+			setAttribute(Qt::WA_OpaquePaintEvent);
 		}
 	}, from, show ? 1. : 0., show ? 240 : 170, anim::easeOutCubic);
 }
@@ -2375,7 +2515,9 @@ void Section::paintEvent(QPaintEvent *e) {
 	p.setRenderHint(QPainter::Antialiasing);
 	const auto fg = Ui::Sand::Fg();
 	const auto sub = Ui::Sand::Sub();
-	if (!narrow()) {
+	// While the list moves the title and the tabs are not painted.
+	const auto head = !list().contains(e->rect());
+	if (!narrow() && head) {
 		const auto &font = st::sandTitleFont;
 		p.setFont(font);
 		p.setPen(st::windowBoldFg);
@@ -2416,7 +2558,7 @@ void Section::paintEvent(QPaintEvent *e) {
 	}
 	const auto turn = _turn.value(1.);
 	p.setOpacity(turn);
-	if (!narrow() && !_tracks.empty()) {
+	if (!narrow() && head && !_tracks.empty()) {
 		const auto area = mixRect();
 		const auto over = _soft.to(kShuffle, (_over == kMix) ? 1. : 0.);
 		PaintSign(
@@ -2475,6 +2617,7 @@ void Section::paintEvent(QPaintEvent *e) {
 		if (!row.intersects(e->rect())) {
 			continue;
 		} else if (narrow()) {
+			track.cover->wake();
 			track.cover->paintSquare(p, QRect(
 				(width() - Px(44)) / 2,
 				row.y() + Px(6),

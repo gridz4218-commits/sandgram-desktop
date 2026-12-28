@@ -39,6 +39,7 @@ License: GPL-3.0-or-later with OpenSSL exception, same as Telegram Desktop.
 #include "core/file_utilities.h"
 #include "mainwindow.h"
 #include "ui/effects/sand_marks.h"
+#include "ui/effects/sand_over.h"
 #include "ui/effects/sand_soft.h"
 #include "ui/ui_utility.h"
 #include "styles/style_boxes.h"
@@ -226,6 +227,11 @@ void Apply(List &list, const QString &text) {
 			} };
 		}
 	}
+}
+
+[[nodiscard]] bool Demo() {
+	static const auto Result = !qEnvironmentVariableIsEmpty("SANDGRAM_DEMO");
+	return Result;
 }
 
 // The author has the badge even without the channel.
@@ -966,6 +972,8 @@ private:
 	// Actions.
 	void open(Page page);
 	void choose(uint64 key);
+	void loadAdmins();
+	void setAdmin(uint64 key, bool admin);
 	void press(DocumentId id);
 	void showCaption();
 	void saveChosen();
@@ -998,7 +1006,11 @@ private:
 
 	std::map<uint64, Photo> _photos;
 	QString _query;
+	SandOver::Below _below{ this };
 	std::vector<uint64> _given; // The rows of the list.
+	base::flat_map<uint64, bool> _admins; // True for the owner.
+	uint64 _sureAdmin = 0;
+	mtpRequestId _adminsRequest = 0;
 	std::vector<uint64> _found; // People and channels from the search.
 	base::Timer _searchTimer;
 	mtpRequestId _searchRequest = 0;
@@ -1043,6 +1055,10 @@ Desk::Desk(
 	setFocusPolicy(Qt::StrongFocus);
 	setMouseTracking(true);
 	setAccessibleName(Word("Admin panel", "Админ-панель"));
+	SandOver::Cover(this);
+	hide();
+	setGeometry(parent->rect());
+	_below.take();
 
 	const auto field = [&](const QString &text, bool lines = false) {
 		const auto result = lines
@@ -1099,6 +1115,9 @@ Desk::Desk(
 
 	static_cast<Ui::RpWidget*>(parent)->sizeValue(
 	) | rpl::on_next([=](QSize size) {
+		if (this->size() != size) {
+			_below.forget();
+		}
 		setGeometry(QRect(QPoint(), size));
 		place();
 	}, lifetime());
@@ -1373,6 +1392,7 @@ void Desk::paintEvent(QPaintEvent *e) {
 	}
 	auto p = QPainter(this);
 	p.setRenderHint(QPainter::Antialiasing);
+	_below.paint(p, e->rect());
 	p.fillRect(e->rect(), QColor(0, 0, 0, int(150 * shown)));
 	const auto area = window();
 	if (shown < 1.) {
@@ -1404,7 +1424,7 @@ void Desk::paintEvent(QPaintEvent *e) {
 		switch (_page) {
 		case Page::Home: return Word("Main", "Главная");
 		case Page::Marks: return Word("Badges", "Галочки");
-		case Page::Everyone: return Word("Message for everyone", "Сообщение всем");
+		case Page::Everyone: return Word("To everyone", "Сообщение всем");
 		case Page::Bugs: return Word("Bugs", "Баги");
 		case Page::Versions: return Word("Versions", "Версии");
 		case Page::Team: return Word("Team", "Команда");
@@ -1487,7 +1507,7 @@ void Desk::paintColumn(QPainter &p) {
 		std::tuple(
 			Page::Everyone,
 			Glyph::Bell,
-			Word("Message for everyone", "Сообщение всем"),
+			Word("To everyone", "Сообщение всем"),
 			0),
 		std::tuple(Page::Bugs, Glyph::Pulse, Word("Bugs", "Баги"), bugs),
 		std::tuple(
@@ -2406,8 +2426,8 @@ void Desk::paintTeam(QPainter &p) {
 		p,
 		QRect(list.x() + Px(4), top, list.width() - wide - Px(12), Px(34)),
 		Word(
-			"Testers get a version earlier than the others.",
-			"Тестеры получают версию раньше всех."),
+			"Admins do everything here, testers get a version earlier.",
+			"Админы могут всё, тестеры получают версию раньше."),
 		12,
 		false,
 		Ui::Sand::Sub());
@@ -2440,9 +2460,22 @@ void Desk::paintTeam(QPainter &p) {
 				size,
 				size),
 			key);
-		const auto text = fresh ? Word("Add", "Добавить") : Word("Remove", "Убрать");
-		const auto wide = buttonWidth(text) - Px(8);
-		const auto name = row.marginsRemoved({ Px(52), 0, wide + Px(16), 0 });
+		const auto i = _admins.find(key);
+		const auto admin = (i != end(_admins));
+		const auto owner = admin && i->second;
+		const auto tester = Testers().contains(key);
+		const auto test = Word("Tester", "Тестер");
+		const auto full = (_sureAdmin == key)
+			? Word("Sure?", "Точно?")
+			: Word("Full admin", "Полная админка");
+		const auto testWidth = buttonWidth(test) - Px(8);
+		const auto fullWidth = buttonWidth(
+			Word("Full admin", "Полная админка")) - Px(8);
+		const auto name = row.marginsRemoved({
+			Px(52),
+			0,
+			testWidth + fullWidth + Px(24),
+			0 });
 		nameWithMark(
 			p,
 			QRect(name.x(), row.y() + Px(7), name.width(), Px(20)),
@@ -2457,20 +2490,53 @@ void Desk::paintTeam(QPainter &p) {
 			12,
 			false,
 			Ui::Sand::Sub());
+		const auto high = Px(30);
+		const auto y = row.y() + (row.height() - high) / 2;
+		const auto right = row.x() + row.width() - Px(6);
+		if (owner) {
+			label(
+				p,
+				QRect(right - fullWidth, y, fullWidth, high),
+				Word("Owner", "Владелец"),
+				12,
+				false,
+				Ui::Sand::Sub(),
+				Qt::AlignCenter);
+			return;
+		}
+		const auto loader = LoaderFor(_session);
+		const auto may = Demo()
+			|| (loader && loader->channel && loader->channel->canAddAdmins());
+		if (may) {
+			button(
+				p,
+				QRect(right - fullWidth, y, fullWidth, high),
+				full,
+				admin || (_sureAdmin == key),
+				kList + 2 * index,
+				[=] {
+					// It is a lot of trust, so the second press does it.
+					if (_sureAdmin != key) {
+						_sureAdmin = key;
+						update(window());
+						return;
+					}
+					_sureAdmin = 0;
+					update(window());
+					setAdmin(key, !admin);
+				});
+		}
 		button(
 			p,
-			QRect(
-				row.x() + row.width() - wide - Px(6),
-				row.y() + (row.height() - Px(30)) / 2,
-				wide,
-				Px(30)),
-			text,
-			fresh,
-			kList + index,
+			QRect(right - fullWidth - Px(6) - testWidth, y, testWidth, high),
+			test,
+			tester,
+			kList + 2 * index + 1,
 			[=] {
+				_sureAdmin = 0;
 				Post(
 					_controller,
-					(fresh ? u"t+ "_q : u"t- "_q)
+					(tester ? u"t- "_q : u"t+ "_q)
 						+ KeyText(key)
 						+ MetaLine(_session));
 			});
@@ -2497,6 +2563,7 @@ void Desk::open(Page page) {
 	}
 	_page = page;
 	_sure = false;
+	_sureAdmin = 0;
 	_scrolling.stop();
 	_scroll = _scrollTo = 0;
 	if (!_query.isEmpty()) {
@@ -2511,6 +2578,8 @@ void Desk::open(Page page) {
 	_turn.start([=] { update(window()); }, 0., 1., 180, anim::easeOutCubic);
 	if (page == Page::Bugs) {
 		loadBugs();
+	} else if (page == Page::Team) {
+		loadAdmins();
 	}
 }
 
@@ -2617,8 +2686,13 @@ void Desk::refreshRows() {
 	};
 	_given.clear();
 	if (_page == Page::Team) {
-		for (const auto key : Testers()) {
+		for (const auto &[key, owner] : _admins) {
 			if (fits(key, QString())) {
+				_given.push_back(key);
+			}
+		}
+		for (const auto key : Testers()) {
+			if (!_admins.contains(key) && fits(key, QString())) {
 				_given.push_back(key);
 			}
 		}
@@ -2635,7 +2709,7 @@ void Desk::refreshRows() {
 	}
 	const auto has = [&](uint64 key) {
 		return (_page == Page::Team)
-			? Testers().contains(key)
+			? (Testers().contains(key) || _admins.contains(key))
 			: Current().contains(key);
 	};
 	_found.erase(ranges::remove_if(_found, has), end(_found));
@@ -2792,6 +2866,98 @@ void Desk::closeBug(const Bug &bug) {
 	update(window());
 }
 
+// The admins of the channel are the admins of Sandgram, so Telegram itself
+// checks who may give badges and write to everyone.
+void Desk::loadAdmins() {
+	if (!qEnvironmentVariableIsEmpty("SANDGRAM_DEMO")) {
+		_admins = { { uint64(1000), true }, { uint64(1002), false } };
+		refreshRows();
+		return;
+	}
+	const auto loader = LoaderFor(_session);
+	if (_adminsRequest || !loader || !loader->channel) {
+		return;
+	}
+	_adminsRequest = _session->api().request(MTPchannels_GetParticipants(
+		loader->channel->inputChannel(),
+		MTP_channelParticipantsAdmins(),
+		MTP_int(0), // offset
+		MTP_int(100),
+		MTP_long(0) // hash
+	)).done(crl::guard(this, [=](
+			const MTPchannels_ChannelParticipants &result) {
+		_adminsRequest = 0;
+		result.match([&](const MTPDchannels_channelParticipants &data) {
+			_session->data().processUsers(data.vusers());
+			_admins.clear();
+			for (const auto &participant : data.vparticipants().v) {
+				participant.match([&](
+						const MTPDchannelParticipantCreator &data) {
+					_admins.emplace(uint64(data.vuser_id().v), true);
+				}, [&](const MTPDchannelParticipantAdmin &data) {
+					_admins.emplace(uint64(data.vuser_id().v), false);
+				}, [](const auto &) {
+				});
+			}
+		}, [](const MTPDchannels_channelParticipantsNotModified &) {
+		});
+		refreshRows();
+	})).fail(crl::guard(this, [=] {
+		_adminsRequest = 0;
+	})).send();
+}
+
+void Desk::setAdmin(uint64 key, bool admin) {
+	using Ui::Sand::Word;
+	const auto loader = LoaderFor(_session);
+	const auto user = _session->data().userLoaded(UserId(key));
+	if (!loader || !loader->channel || !user) {
+		return;
+	}
+	using Right = ChatAdminRight;
+	const auto full = ChatAdminRightsInfo(Right::ChangeInfo
+		| Right::PostMessages
+		| Right::EditMessages
+		| Right::DeleteMessages
+		| Right::InviteByLinkOrAdd
+		| Right::AddAdmins);
+	const auto controller = _controller;
+	const auto name = user->shortName();
+	const auto done = [=, weak = QPointer<Desk>(this)] {
+		controller->showToast(admin
+			? Word(
+				"Now %1 has the full admin panel",
+				"Теперь у %1 полная админка").arg(name)
+			: Word(
+				"The admin panel is taken back",
+				"Админка забрана"));
+		if (const auto strong = weak.data()) {
+			if (admin) {
+				strong->_admins.emplace(key, false);
+			} else {
+				strong->_admins.remove(key);
+			}
+			strong->refreshRows();
+		}
+	};
+	const auto save = SaveAdminCallback(
+		controller->uiShow(),
+		loader->channel,
+		user,
+		[=](ChatAdminRightsInfo, const std::optional<QString> &) { done(); },
+		[=] {
+			controller->showToast(Word(
+				"Telegram did not let it. The person has to join the "
+					"channel first.",
+				"Telegram не разрешил. Пусть человек сначала "
+					"подпишется на канал."));
+		});
+	save(
+		admin ? ChatAdminRightsInfo() : full,
+		admin ? full : ChatAdminRightsInfo(),
+		std::nullopt);
+}
+
 void Desk::helpers() {
 	const auto loader = LoaderFor(_session);
 	if (!loader || !loader->channel) {
@@ -2916,6 +3082,7 @@ void Desk::hideAnimated() {
 	}
 	const auto from = _appear.value(1.);
 	_hiding = true;
+	_below.forget();
 	_searchTimer.cancel();
 	place();
 	if (hasFocus() || !QApplication::focusWidget()) {

@@ -203,10 +203,6 @@
     "GitHub не відповідає",
     ""
   ],
-  "Give": [
-    "Надати",
-    ""
-  ],
   "Give a badge": [
     "Надати значок",
     ""
@@ -269,10 +265,6 @@
   ],
   "Make a picture": [
     "Створити зображення",
-    ""
-  ],
-  "Message for everyone": [
-    "Повідомлення для всіх",
     ""
   ],
   "Month": [
@@ -413,10 +405,6 @@
   ],
   "Sand from buttons": [
     "Пісок із кнопок",
-    ""
-  ],
-  "Sandgram 0.13 by woyd": [
-    "Sandgram 0.13 від woyd",
     ""
   ],
   "Save": [
@@ -1019,16 +1007,44 @@
     "Позначки прочитання",
     ""
   ],
-  "Save deleted messages": [
-    "Зберігати видалені повідомлення",
+  "To everyone": [
+    "Усім",
     ""
   ],
-  "deleted": [
-    "видалено",
+  "Sandgram 0.14 by woyd": [
+    "Sandgram 0.14 від woyd",
     ""
   ],
-  "File unavailable on this device": [
-    "Файл не завантажено на цьому пристрої",
+  "Back: ": [
+    "Повернути: ",
+    ""
+  ],
+  "Full admin": [
+    "Повна адмінка",
+    ""
+  ],
+  "Now %1 has the full admin panel": [
+    "Тепер у %1 повна адмінка",
+    ""
+  ],
+  "The admin panel is taken back": [
+    "Адмінку забрано",
+    ""
+  ],
+  "Telegram did not let it. The person has to join the channel first.": [
+    "Telegram не дозволив. Нехай людина спочатку підпишеться на канал.",
+    ""
+  ],
+  "Admins do everything here, testers get a version earlier.": [
+    "Адміни можуть усе, тестери отримують версію раніше.",
+    ""
+  ],
+  "Sure?": [
+    "Точно?",
+    ""
+  ],
+  "Owner": [
+    "Власник",
     ""
   ]
 }

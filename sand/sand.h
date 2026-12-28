@@ -145,6 +145,10 @@ void PaintUnderShade(QPainter &p, QRect rect);
 // A part of the list is painted there, where another widget lies above it.
 void PaintUnder(QPainter &p, QWidget *list, QRect part, QPoint to);
 
+// A piece of a list, while it is scrolled only the new lines are painted.
+// There is one ready piece for every slot.
+[[nodiscard]] const QImage &ListPiece(QWidget *list, QRect part, int slot);
+
 [[nodiscard]] QColor Blend(const QColor &a, const QColor &b, double part);
 
 // One of the figures of sand, turned to the angle.

@@ -46,6 +46,10 @@ inline void PaintComposerUnder(
 	}
 	// A small buffer softly diffuses the text under the controls.
 	// One picture for all the frames, a new one each time is slow.
+	const auto &piece = [&]() -> const QImage& {
+		auto guard = QScopedValueRollback<QWidget*>(BackdropSource, list);
+		return ListPiece(list, part, 1);
+	}();
 	const auto sample = 2;
 	const auto size = QSize(
 		(part.width() + sample - 1) / sample,
@@ -59,11 +63,9 @@ inline void PaintComposerUnder(
 	}
 	image.fill(Qt::transparent);
 	{
-		auto guard = QScopedValueRollback<QWidget*>(BackdropSource, list);
 		auto painter = QPainter(&image);
-		painter.scale(double(image.width()) / part.width(),
-			double(image.height()) / part.height());
-		list->render(&painter, QPoint(), QRegion(part), QWidget::RenderFlags());
+		painter.setRenderHint(QPainter::SmoothPixmapTransform);
+		painter.drawImage(QRectF(image.rect()), piece, QRectF(piece.rect()));
 	}
 	auto p = QPainter(host);
 	p.setClipRect(dirty);

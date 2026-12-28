@@ -61,6 +61,29 @@ private:
 
 };
 
+// A card above the whole window keeps one ready picture of what is below
+// it. Then nothing below is painted while the card is opened, though the
+// card itself moves, scrolls and plays.
+class Below final {
+public:
+	explicit Below(QWidget *widget) : _widget(widget) {
+	}
+
+	// The widget must be hidden. Its parent is taken as it is now.
+	void take();
+	void forget();
+	void paint(QPainter &p, const QRect &clip) const;
+
+private:
+	QWidget * const _widget;
+	QImage _image;
+
+};
+
+// The snow waits while something with this mark is shown above the chats.
+void Cover(QWidget *widget);
+[[nodiscard]] bool Covered(QWidget *body);
+
 // What is above this widget in its window, in the widget. Other widgets
 // with a layer are transparent, only their moving places are counted.
 [[nodiscard]] QRegion Above(QWidget *widget);

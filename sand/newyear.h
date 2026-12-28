@@ -30,7 +30,8 @@ void SetOn(Thing thing, bool enabled);
 // The lamps are painted above the widget and follow its size.
 void Garland(QWidget *widget);
 
-void PaintHat(QPainter &p, const QRectF &circle);
+// Nothing is painted above the top.
+void PaintHat(QPainter &p, const QRectF &circle, double top = -1000.);
 
 // The snow grows on a message, it is gone when the mouse touches it.
 void PaintDrift(QPainter &p, const QRectF &bubble, quint64 id, bool touched);

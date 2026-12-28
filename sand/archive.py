@@ -1,4 +1,4 @@
-"""Local deleted-message copies, delivery marks and gift collection controls."""
+"""Delivery marks and gift collection controls, by SKRTLY."""
 from pathlib import Path
 import shutil
 
@@ -14,64 +14,8 @@ def apply(root, S, edit):
         header = f'#include "{name}.h"'
         edit(S(name + '.cpp'), (header, header + '\n#include "ui/effects/sand_archive.h"'), *pairs)
 
-    patch('history/history',
-        ('	if (newMessage && result->out() && result->isRegular()) {',
-         '''	SandArchive::Remember(result, message);
-	if (newMessage && result->out() && result->isRegular()) {'''),
-        ('void History::addOlderSlice(const QVector<MTPMessage> &slice) {',
-         '''void History::addOlderSlice(const QVector<MTPMessage> &serverSlice) {
-	const auto slice = SandArchive::Merge(this, serverSlice, true);'''),
-        ('void History::addNewerSlice(const QVector<MTPMessage> &slice) {',
-         '''void History::addNewerSlice(const QVector<MTPMessage> &serverSlice) {
-	const auto slice = SandArchive::Merge(this, serverSlice, false);'''),
-        ('void History::clear(ClearType type, bool markEmpty) {',
-         '''void History::clear(ClearType type, bool markEmpty) {
-	if (type != ClearType::Unload) {
-		SandArchive::Clear(this);
-	}'''))
-    patch('data/data_session',
-        ('history->rememberDeletedMessage(messageId.v);', '''if (SandArchive::Deleted(i->second)) {
-				continue;
-			}
-			history->rememberDeletedMessage(messageId.v);'''),
-        ('if (const auto item = nonChannelMessage(messageId.v)) {\n			const auto history = item->history();\n			toDestroy.push_back(item);',
-         '''if (const auto item = nonChannelMessage(messageId.v)) {
-			if (SandArchive::Deleted(item)) {
-				continue;
-			}
-			const auto history = item->history();
-			toDestroy.push_back(item);'''),
-        ('existing->applyEdition(HistoryMessageEdition(_session, data));\n	});',
-         'existing->applyEdition(HistoryMessageEdition(_session, data));\n	});\n	SandArchive::Remember(existing, data);'))
-    patch('data/data_histories',
-        ('remove.push_back(item);\n			if (item->isRegular()) {',
-         'remove.push_back(item);\n			if (SandArchive::Forget(item)) {\n				continue;\n			}\n			if (item->isRegular()) {'))
-    edit(S('mainwidget.cpp'),
-        ("url + '\\n' + text,","url.isEmpty() ? text : url + '\\n' + text,"),
-        ("int(url.size()) + 1,\n		int(url.size()) + 1 + int(text.size()),",
-         "url.isEmpty() ? 0 : int(url.size()) + 1,\n		(url.isEmpty() ? 0 : int(url.size()) + 1) + int(text.size()),"))
-    patch('window/window_peer_menu',
-        ('	const auto itemsList = owner->idsToItems(draft.ids);',
-         '''	const auto itemsList = owner->idsToItems(draft.ids);
-	if (ranges::any_of(itemsList, &SandArchive::Kept)) {
-		SandArchive::SendCopy(show->resolveWindow(), itemsList);
-		return nullptr;
-	}'''))
     patch('settings/sections/settings_main',
-        ('		const auto time = std::make_shared<rpl::variable<QString>>(\n			SandTools::QuietText());', '''		const auto sandAccount = builder.session();
-		const auto keepDeleted = builder.addButton({
-			.id = u"sandgram/archive"_q,
-			.title = rpl::single(Ui::Sand::Word("Save deleted messages", "Сохранять удалённые сообщения")),
-			.icon = { &st::menuIconChatBubble },
-			.toggled = rpl::single(SandArchive::Enabled(sandAccount)),
-			.keywords = { u"sandgram"_q, u"deleted"_q },
-		});
-		if (keepDeleted) {
-			keepDeleted->toggledChanges() | rpl::on_next([=](bool on) {
-				SandArchive::Enable(sandAccount, on);
-			}, keepDeleted->lifetime());
-		}
-		const auto marks = std::make_shared<rpl::variable<QString>>(SandArchive::Marks());
+        ('		const auto time = std::make_shared<rpl::variable<QString>>(\n			SandTools::QuietText());', '''		const auto marks = std::make_shared<rpl::variable<QString>>(SandArchive::Marks());
 		builder.addButton({
 			.id = u"sandgram/receipts"_q,
 			.title = rpl::single(Ui::Sand::Word("Read receipts", "Отметки прочтения")),
@@ -86,14 +30,7 @@ def apply(root, S, edit):
 		});
 		const auto time = std::make_shared<rpl::variable<QString>>(
 			SandTools::QuietText());'''))
-    edit(S('history/view/history_view_bottom_info.h'),
-        ('		QString author;', '		QString author;\n		bool sandDeleted = false;'))
     patch('history/view/history_view_bottom_info',
-        ('	result.date = message->dateTime();', '	result.date = message->dateTime();\n	result.sandDeleted = SandArchive::Kept(item);'),
-        ('	marked.append(full);', '''	if (_data.sandDeleted) {
-		marked.append(SandArchive::Label()).append(u" · "_q);
-	}
-	marked.append(full);'''),
         ('''		icon.paint(
 			p,
 			QPoint(right, firstLineBottom) + st::historySendStatePosition,

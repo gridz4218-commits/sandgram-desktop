@@ -211,6 +211,54 @@ bool Layer::frame(
 	return true;
 }
 
+void Below::take() {
+	const auto parent = _widget->parentWidget();
+	const auto ratio = parent->devicePixelRatioF();
+	_image = QImage(
+		(QSizeF(parent->size()) * ratio).toSize(),
+		QImage::Format_RGB32);
+	if (_image.isNull()) {
+		return;
+	}
+	_image.setDevicePixelRatio(ratio);
+	_image.fill(Qt::black);
+	parent->render(&_image);
+	_widget->setAttribute(Qt::WA_OpaquePaintEvent);
+}
+
+void Below::forget() {
+	if (!_image.isNull()) {
+		_image = QImage();
+		_widget->setAttribute(Qt::WA_OpaquePaintEvent, false);
+	}
+}
+
+void Below::paint(QPainter &p, const QRect &clip) const {
+	if (!_image.isNull()) {
+		const auto ratio = _image.devicePixelRatio();
+		p.drawImage(QRectF(clip), _image, QRectF(
+			clip.x() * ratio,
+			clip.y() * ratio,
+			clip.width() * ratio,
+			clip.height() * ratio));
+	}
+}
+
+void Cover(QWidget *widget) {
+	widget->setProperty("sandCover", true);
+}
+
+bool Covered(QWidget *body) {
+	for (const auto object : body->children()) {
+		if (object->isWidgetType()
+			&& static_cast<QWidget*>(object)->isVisible()
+			&& object->property("sandCover").toBool()) {
+			return true;
+		}
+	}
+	return false;
+}
+
 QRegion Above(QWidget *widget) {
 	auto result = QRegion();
 	auto child = widget;

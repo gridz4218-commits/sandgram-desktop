@@ -145,10 +145,11 @@ def badge(S, edit, include):
 def field(S, edit, include):
     edit(S('history/history_widget.h'),
         ('class HistoryWidget final\n', 'namespace SandTools {\nclass Pill;\nclass Held;\n} // namespace SandTools\n\nclass HistoryWidget final\n'),
-        ('\tvoid send(Api::SendOptions options, bool withAiStyle = true);\n', '\tvoid send(Api::SendOptions options, bool withAiStyle = true);\n	[[nodiscard]] bool sandHold(Api::SendOptions options);\n	void sandRelease();\n	void sandTakeBack(bool animated);\n	void sandCheckLayout();\n	void sandPlace();\n'),
-        ('	object_ptr<Ui::InputField> _field;\n', '	object_ptr<Ui::InputField> _field;\n	base::unique_qptr<SandTools::Pill> _sandFix;\n	base::unique_qptr<SandTools::Held> _sandHeld;\n	TextWithTags _sandHeldText;\n	Api::SendOptions _sandHeldOptions;\n	crl::time _sandHeldAt = 0;\n	bool _sandReleasing = false;\n'))
+        ('\tvoid send(Api::SendOptions options, bool withAiStyle = true);\n', '\tvoid send(Api::SendOptions options, bool withAiStyle = true);\n	[[nodiscard]] bool sandHold(Api::SendOptions options);\n	void sandRelease();\n	void sandTakeBack(bool animated);\n	void sandCheckLayout();\n	void sandShowFix(const QString &text);\n	void sandPlace();\n'),
+        ('	object_ptr<Ui::InputField> _field;\n', '	object_ptr<Ui::InputField> _field;\n	base::unique_qptr<SandTools::Pill> _sandFix;\n	base::unique_qptr<SandTools::Held> _sandHeld;\n	TextWithTags _sandHeldText;\n	Api::SendOptions _sandHeldOptions;\n	crl::time _sandHeldAt = 0;\n	bool _sandReleasing = false;\n	QString _sandTyped;\n	int _sandFixed = -1;\n	bool _sandFixRefused = false;\n	bool _sandFixKeys = false;\n'))
     path = S('history/history_widget.cpp')
     include(path, 'history/history_widget.h')
+    edit(path, ('#include "history/history_widget.h"\n', '#include "history/history_widget.h"\n\n#include "ui/effects/sand_keyboard.h"\n'))
     edit(path,
         ('	Ui::Sand::Pulse(this);\n', '	if (sandHold(options)) {\n		return;\n	}\n	Ui::Sand::Pulse(this);\n'),
         ('void HistoryWidget::sendRichDraft(\n', HOLD + 'void HistoryWidget::sendRichDraft(\n'),
@@ -262,10 +263,79 @@ void HistoryWidget::sandTakeBack(bool animated) {
 void HistoryWidget::sandCheckLayout() {
 	using namespace SandTools;
 	const auto text = _field->getTextWithTags();
-	const auto fixed = (On(Tool::Layout)
+	const auto good = On(Tool::Layout)
 		&& _history
 		&& !_field->isHidden()
-		&& text.tags.isEmpty())
+		&& text.tags.isEmpty();
+	const auto typed = std::exchange(_sandTyped, text.text);
+	if (text.text.isEmpty()) {
+		_sandFixRefused = _sandFixKeys = false;
+	}
+	if (good
+		&& !_sandFixRefused
+		&& (text.text.size() == typed.size() + 1)
+		&& text.text.startsWith(typed)) {
+		// Right after the second letter, like the keyboard was right.
+		const auto last = text.text.back();
+		auto from = -1;
+		if (_sandFixKeys) {
+			// There is no Russian keyboard in the system.
+			if (SandKeyboard::ToRussian(last) != last) {
+				from = text.text.size() - 1;
+			}
+		} else {
+			from = SandKeyboard::WrongWord(text.text);
+			if (from < 0) {
+				auto start = int(text.text.size());
+				while (start > 0 && !text.text[start - 1].isSpace()) {
+					--start;
+				}
+				const auto word = text.text.mid(start);
+				const auto other = (word.size() > 3)
+					? OtherLayout(word)
+					: QString();
+				if (!other.isEmpty()
+					&& other == SandKeyboard::ToRussian(word)) {
+					from = start;
+				}
+			}
+		}
+		if (from >= 0) {
+			const auto was = text.text;
+			crl::on_main(this, [=] {
+				const auto now = _field->getLastText();
+				if (!now.startsWith(was)) {
+					return;
+				}
+				if (!_sandFixKeys) {
+					_sandFixed = from;
+					_sandFixKeys = !SandKeyboard::Switch(true);
+				}
+				const auto fixed = now.left(from)
+					+ SandKeyboard::ToRussian(now.mid(from));
+				_sandTyped = fixed;
+				setFieldText({ fixed, {} });
+				sandCheckLayout();
+			});
+			return;
+		}
+	}
+	if (_sandFixed >= 0) {
+		// Till the end of the word it can be taken back.
+		const auto word = text.text.mid(_sandFixed);
+		if (!good
+			|| word.isEmpty()
+			|| _sandFixRefused
+			|| ranges::any_of(word, [](QChar ch) { return ch.isSpace(); })) {
+			_sandFixed = -1;
+		} else {
+			sandShowFix(
+				Ui::Sand::Word("Back: ", "Вернуть: ")
+					+ SandKeyboard::ToLatin(word));
+			return;
+		}
+	}
+	const auto fixed = good
 		? OtherLayout(text.text)
 		: QString();
 	if (fixed.isEmpty()) {
@@ -274,9 +344,28 @@ void HistoryWidget::sandCheckLayout() {
 		}
 		return;
 	}
+	sandShowFix(Ui::Sand::Word("Fix: ", "Исправить: ") + fixed);
+}
+
+void HistoryWidget::sandShowFix(const QString &text) {
+	using namespace SandTools;
 	if (!_sandFix) {
 		_sandFix = base::make_unique_q<Pill>(this);
 		_sandFix->setClickedCallback([=] {
+			if (_sandFixed >= 0) {
+				const auto text = _field->getLastText();
+				const auto back = text.left(_sandFixed)
+					+ SandKeyboard::ToLatin(text.mid(_sandFixed));
+				_sandFixed = -1;
+				_sandFixKeys = false;
+				_sandFixRefused = true;
+				SandKeyboard::Switch(false);
+				crl::on_main(this, [=] {
+					setFieldText({ back, {} });
+					setInnerFocus();
+				});
+				return;
+			}
 			const auto now = OtherLayout(_field->getLastText());
 			if (!now.isEmpty()) {
 				crl::on_main(this, [=] {
@@ -287,7 +376,7 @@ void HistoryWidget::sandCheckLayout() {
 		});
 	}
 	_sandFix->setText(
-		Ui::Sand::Word("Fix: ", "Исправить: ") + fixed,
+		text,
 		width() - 2 * _field->x());
 	_sandFix->show();
 	sandPlace();
