@@ -1,6 +1,7 @@
 """Turns a Telegram Desktop checkout into Sandgram. Run: python apply.py <tdesktop folder>"""
 import os, re, shutil, sys
 
+import archive
 import brand
 import eight
 import eleven
@@ -391,4 +392,5 @@ eleven.apply(root, S, edit)
 twelve.apply(S, edit)
 thirteen.apply(root, S, edit)
 fourteen.apply(root, S, edit)
+archive.apply(root, S, edit)
 print('Sandgram applied, colors:', len(used), 'of', len(colors))
