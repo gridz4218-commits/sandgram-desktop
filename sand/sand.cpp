@@ -672,7 +672,9 @@ Air::Air(QWidget *parent) : QWidget(parent) {
 	setGeometry(parent->rect());
 	parent->installEventFilter(this);
 	_clock.start();
-	_timer.setInterval(WeakState() ? 33 : 16);
+	// Slow flakes move by less than two points between these frames, but
+	// each frame sends the window to the screen, that is the whole price.
+	_timer.setInterval(WeakState() ? 50 : 33);
 	_timer.callOnTimeout(this, [this] { step(); });
 	_timer.start();
 	show();
@@ -837,7 +839,7 @@ void Air::step() {
 	const auto fast = _layer.frame(std::move(places), [&](QPainter &p) {
 		paint(p, QRegion());
 	});
-	const auto least = WeakState() ? 33 : 16;
+	const auto least = WeakState() ? 50 : 33;
 	if (fast) {
 		if (_timer.interval() != least) {
 			_timer.setInterval(least);

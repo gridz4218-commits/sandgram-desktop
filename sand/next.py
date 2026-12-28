@@ -1210,7 +1210,7 @@ void BuildSandgram(SectionBuilder &builder) {
 		}, lines->lifetime());
 	}
 	builder.addSkip();
-	builder.addDividerText(rpl::single(Ui::Sand::Word("Sandgram 0.14 by woyd", "Sandgram 0.14, автор woyd")));
+	builder.addDividerText(rpl::single(Ui::Sand::Word("Sandgram 0.15 by woyd", "Sandgram 0.15, автор woyd")));
 }
 
 """

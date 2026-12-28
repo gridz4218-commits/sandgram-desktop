@@ -10,7 +10,7 @@ License: GPL-3.0-or-later with OpenSSL exception, same as Telegram Desktop.
 
 namespace SandUpdate {
 
-inline constexpr auto kVersion = "0.14";
+inline constexpr auto kVersion = "0.15";
 
 enum class State {
 	Idle,

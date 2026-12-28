@@ -17,7 +17,9 @@ namespace {
 constexpr auto kFull = 6.2831853f;
 constexpr auto kGrains = 2400;
 constexpr auto kSlowGrains = 1100;
-constexpr auto kSpread = 0.62f; // In radiuses of the photo.
+// In radiuses of the photo. The place above the photo and the place up to
+// the name are nearly the same, a wider ring would be cut from two sides.
+constexpr auto kSpread = 0.3f;
 constexpr auto kWave = 1.7; // Seconds.
 
 struct Grain {
