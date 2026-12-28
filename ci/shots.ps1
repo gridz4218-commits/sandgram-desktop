@@ -132,6 +132,7 @@ if (-not $p.HasExited) {
   # Sandgram has its own button below the folders.
   Tap 39 647; Start-Sleep 2; Shot 'sandgram_settings'
   foreach ($i in 1..5) { Tap 300 (167 + 41 * $i); Start-Sleep 2; Shot "sandgram_$i" }
+  Tap 300 331; Start-Sleep 1; Tap 650 190; Start-Sleep 2; Shot 'clean'; [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 1
   [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 4; Shot 'winter'
   # A message is chosen and becomes a picture.
   function Menu($x, $y) { [void][W]::SetCursorPos($x, $y); Start-Sleep -Milliseconds 300; [W]::mouse_event(8, 0, 0, 0, 0); [W]::mouse_event(16, 0, 0, 0, 0); Start-Sleep 1 }
