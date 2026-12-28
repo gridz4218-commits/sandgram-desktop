@@ -147,6 +147,7 @@ if (-not $p.HasExited) {
 # How much of one processor core an open profile takes, before and now.
 function Load($name, $file) {
   $env:SANDGRAM_TRACKS = '200'
+  $env:SANDGRAM_COST = $(if ($name -like 'cost*') { "$env:RUNNER_TEMP\$name.log" } else { '' })
   New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\load_$name" | Out-Null
   $q = Start-Process $file -ArgumentList '-workdir', "$env:RUNNER_TEMP\load_$name\" -PassThru
   $script:p = $q
@@ -177,13 +178,21 @@ try {
   Invoke-WebRequest 'https://github.com/sandgram-official/sandgram-desktop/releases/download/v0.13/Sandgram-Windows-v0.13.zip' -OutFile "$env:RUNNER_TEMP\old.zip"
   Expand-Archive "$env:RUNNER_TEMP\old.zip" "$env:RUNNER_TEMP\old" -Force
   New-NetFirewallRule -DisplayName sgold -Direction Outbound -Program "$env:RUNNER_TEMP\old\Sandgram.exe" -Action Block | Out-Null
+  # Twice in turn, one try jumps by ten percent.
   Load 'old' "$env:RUNNER_TEMP\old\Sandgram.exe"
   Load 'new' $Exe
+  Load 'old' "$env:RUNNER_TEMP\old\Sandgram.exe"
+  Load 'new' $Exe
+  Load 'cost' $Exe
+  Get-Content "$env:RUNNER_TEMP\cost.log"
   # The same with the heaviest snow and the garland.
   New-Item 'HKCU:\Software\woyd\Sandgram' -Force -ErrorAction SilentlyContinue | Out-Null
   Set-ItemProperty 'HKCU:\Software\woyd\Sandgram' winter 3
   Load 'old_snow' "$env:RUNNER_TEMP\old\Sandgram.exe"
   Load 'new_snow' $Exe
+  Load 'cost_snow' $Exe
+  Get-Content "$env:RUNNER_TEMP\cost_snow.log"
+  $env:SANDGRAM_COST = ''
 } catch { "LOAD failed: $_" }
 # The panel of the author, the numbers there are invented.
 if (-not $p.HasExited) { Stop-Process $p; $p.WaitForExit() }
