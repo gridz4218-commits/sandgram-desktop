@@ -96,8 +96,8 @@ if (-not $p.HasExited) {
   Tap 39 212; Start-Sleep -Milliseconds 80; Shot 'folder_change'; Start-Sleep 2; Shot 'folder'
   Tap 39 112; Start-Sleep 1
   # The profile: the photo falls into sand and opens over the header.
-  Tap 671 56; Start-Sleep 2; Shot 'profile'
-  Start-Sleep 1; Shot 'profile_turn'
+  Tap 671 56; Start-Sleep -Milliseconds 700; Shot 'profile_in'; Start-Sleep 2; Shot 'profile'
+  [void][W]::SetCursorPos(646, 136); Start-Sleep 1; Shot 'profile_turn'
   Tap 500 132; Start-Sleep -Milliseconds 260; Shot 'profile_sand'
   Start-Sleep 2; Shot 'profile_open'
   Tap 500 180; Start-Sleep 2; Shot 'profile_closed'
