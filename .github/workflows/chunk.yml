@@ -48,8 +48,8 @@ jobs:
           git config --global user.email "you@example.com"
           git config --global user.name "Sample"
           python own/ci/release_only.py $TBUILD/tdesktop/Telegram/build/prepare/prepare.py
-      - uses: Eden-CI/msvc-dev-cmd@master
-        with: { arch: x64, sdk: "${{ env.SDK }}", toolset: '14.44' }
+      - name: Compiler
+        run: python own\ci\vc.py %SDK% 14.44
       - run: nuget sources Add -Source https://api.nuget.org/v3/index.json & exit 0
       - uses: actions/cache/restore@v6
         with:

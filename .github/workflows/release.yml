@@ -29,7 +29,7 @@ jobs:
           for n in $SHOTS; do
             git show "FETCH_HEAD:$(git ls-tree --name-only FETCH_HEAD | grep -E "^[0-9]+_$n\.png$")" > "$n.png"
           done
-          python3 -m pip install -q --break-system-packages pillow
+          python3 -m pip install -q --only-binary :all: --break-system-packages pillow==12.0.0
           python3 -c "
           import sys
           from PIL import Image
@@ -38,4 +38,5 @@ jobs:
               i.crop((8, 1, i.width - 8, i.height - 8)).save(n + '.png')" $SHOTS
           LINK="https://github.com/$GITHUB_REPOSITORY/releases/download/v$VERSION"
           sed -e "s|{version}|$VERSION|g" -e "s|{link}|$LINK|g" -e "s|{zip}|$ZIP|g" -e "s|{run}|$RUN|g" -e "s|{commit}|$COMMIT|g" -e "s|{sum}|$SUM|g" -e "s|{repo}|$GITHUB_REPOSITORY|g" "releases/$VERSION.md" > notes.md
-          gh release create "v$VERSION" "$ZIP" $(printf '%s.png ' $SHOTS) --target "$GITHUB_SHA" --title "Sandgram v$VERSION" --notes-file notes.md --latest
+          gh release create "v$VERSION" "$ZIP" $(printf '%s.png ' $SHOTS) --target "$GITHUB_SHA" --title "Sandgram v$VERSION" --notes-file notes.md --draft
+          echo "The release is a draft. Sign $ZIP on your own computer, add $ZIP.sig to the draft and press Publish." >> "$GITHUB_STEP_SUMMARY"
