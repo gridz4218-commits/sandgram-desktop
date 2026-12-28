@@ -24,7 +24,7 @@ QVector<MTPMessage> Merge(not_null<History*> history,
 void SendCopy(Window::SessionController *window, const HistoryItemsList &items);
 QString Label();
 QString Marks();
-void Cycle();
-bool Paint(QPainter &p, QPoint point, int outer, bool unread, QColor color);
+void ChooseMarks(not_null<Window::SessionController*> window, Fn<void()> changed);
+void Paint(QPainter &p, QPoint center, bool unread, QColor color);
 
 } // namespace SandArchive

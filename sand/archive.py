@@ -77,9 +77,10 @@ def apply(root, S, edit):
 			.title = rpl::single(Ui::Sand::Word("Read receipts", "Отметки прочтения")),
 			.icon = { &st::menuIconChatBubble },
 			.label = marks->value(),
-			.onClick = [=] {
-				SandArchive::Cycle();
-				*marks = SandArchive::Marks();
+			.onClick = [=, window = builder.controller()] {
+				SandArchive::ChooseMarks(window, [=] {
+					*marks = SandArchive::Marks();
+				});
 			},
 			.keywords = { u"sandgram"_q, u"receipts"_q },
 		});
@@ -97,25 +98,33 @@ def apply(root, S, edit):
 			p,
 			QPoint(right, firstLineBottom) + st::historySendStatePosition,
 			outer(right + st::historySendStatePosition.x(), icon));''', '''		const auto pos = QPoint(right, firstLineBottom) + st::historySendStatePosition;
-		const auto extent = outer(pos.x(), icon);
-		if ((_data.flags & Data::Flag::Sending)
-			|| !SandArchive::Paint(p, pos - QPoint(style::ConvertScale(6), 0), extent, unread,
-				inverted ? st::historyIconFgInverted->c : st::historyOutIconFg->c)) {
-			icon.paint(p, pos, extent);
+		if (_data.flags & Data::Flag::Sending) {
+			icon.paint(p, pos, outer(pos.x(), icon));
+		} else {
+			const auto center = QPoint(right - style::ConvertScale(18),
+				firstLineBottom - style::ConvertScale(9));
+			SandArchive::Paint(p, leftToRight ? center : style::rtlpoint(center, outerWidth),
+				unread, inverted ? st::historyIconFgInverted->c
+				: context.selected() ? st::historyOutIconFgSelected->c : st::historyOutIconFg->c);
 		}'''))
-    edit(S('ui/chat/chat.style'), ('historySendStateSpace: 24px;', 'historySendStateSpace: 30px;'))
-    edit(S('dialogs/dialogs.style'), ('dialogsSendStateSkip: 20px;', 'dialogsSendStateSkip: 28px;'))
+    edit(S('ui/chat/chat.style'), ('historySendStateSpace: 24px;', 'historySendStateSpace: 39px;'))
     patch('dialogs/ui/dialogs_layout',
         ('	const auto sendStateIcon = [&]() -> const style::icon* {', '''	auto sandState = -1;
 	const auto sendStateIcon = [&]() -> const style::icon* {'''),
         (': item->unread(thread);\n				if (unread)', ''': item->unread(thread);
 				sandState = unread ? 1 : 0;
 				if (unread)'''),
+        ('		rectForName.setWidth(rectForName.width() - st::dialogsSendStateSkip);',
+         '''		const auto skip = (sandState < 0) ? st::dialogsSendStateSkip : style::ConvertScale(40);
+		rectForName.setWidth(std::max(0, rectForName.width() - skip));'''),
         ('		sendStateIcon->paint(p, rectForName.topLeft() + QPoint(rectForName.width(), 0), context.width);', '''		const auto pos = rectForName.topLeft() + QPoint(rectForName.width(), 0);
-		if (sandState < 0 || !SandArchive::Paint(p, pos + QPoint(style::ConvertScale(2), 0), context.width, sandState == 1,
-				context.active ? st::dialogsSentIconFgActive->c
-				: context.selected ? st::dialogsSentIconFgOver->c : st::dialogsSentIconFg->c)) {
+		if (sandState < 0) {
 			sendStateIcon->paint(p, pos, context.width);
+		} else {
+			const auto center = pos + QPoint(style::ConvertScale(20), style::ConvertScale(10));
+			SandArchive::Paint(p, style::rtlpoint(center, context.width), sandState == 1,
+				context.active ? st::dialogsSentIconFgActive->c
+				: context.selected ? st::dialogsSentIconFgOver->c : st::dialogsSentIconFg->c);
 		}'''))
     edit(S('info/info.style'),
         ('collectionEmptyButton: RoundButton(defaultActiveButton) {', '''collectionEmptyButton: RoundButton(defaultActiveButton) {
