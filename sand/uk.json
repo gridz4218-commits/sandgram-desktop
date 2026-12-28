@@ -1015,10 +1015,6 @@
     "Музикант",
     ""
   ],
-  "Deleted messages": [
-    "Видалені повідомлення",
-    ""
-  ],
   "Read receipts": [
     "Позначки прочитання",
     ""
@@ -1027,16 +1023,12 @@
     "Зберігати видалені повідомлення",
     ""
   ],
-  "Open archive folder": [
-    "Відкрити папку архіву",
+  "deleted": [
+    "видалено",
     ""
   ],
-  "Send a copy": [
-    "Надіслати копію",
-    ""
-  ],
-  "Incoming messages only. Media up to 64 MB downloads automatically. Copies remain unencrypted on this PC until you remove them.": [
-    "Лише вхідні повідомлення. Медіа до 64 МБ завантажуються автоматично. Копії залишаються на цьому ПК без шифрування, доки ви їх не видалите.",
+  "File unavailable on this device": [
+    "Файл не завантажено на цьому пристрої",
     ""
   ]
 }
