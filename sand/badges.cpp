@@ -86,6 +86,9 @@ constexpr auto kOwner = "alacud";
 // All the badges are messages of this public channel. The file on GitHub
 // may name another one.
 constexpr auto kChannel = "sandgram_badges";
+// The number of this channel. A name may be lost and taken by somebody else,
+// the number is given forever. The file on GitHub can not change it.
+constexpr auto kChannelId = uint64(0);
 constexpr auto kRefresh = 3 * 60 * 1000;
 constexpr auto kPage = 100;
 constexpr auto kPages = 20;
@@ -542,6 +545,8 @@ void Resolve(not_null<Main::Session*> session, const QString &username) {
 		if (!loader
 			|| !channel
 			|| !channel->isBroadcast()
+			|| (kChannelId
+				&& kChannelId != peerToChannel(channel->id).bare)
 			|| (Trusted()
 				&& Trusted() != peerToChannel(channel->id).bare)) {
 			Replace(WithPending(Fixed()));
@@ -3210,18 +3215,14 @@ object_ptr<Ui::RpWidget> Card(
 		not_null<PeerData*> peer) {
 	auto result = object_ptr<Ui::RpWidget>(parent.get());
 	const auto raw = result.data();
-	// Tight labels for ordinary badges. Keep a second line only for
-	// custom titles and expiry dates, using the same geometry for sizing.
-	const auto pad = Px(6);
-	const auto rowHeight = [](const auto &given) {
-		return Px((given.title.isEmpty() && !given.till.isValid()) ? 28 : 42);
-	};
+	// A big badge, its name and who the person is, with a line between.
+	const auto rowHeight = [](const auto &) { return Px(51); };
 	const auto count = [=] {
 		auto height = 0;
 		for (const auto &given : Marks(peer)) {
 			height += rowHeight(given);
 		}
-		raw->resize(raw->width(), height ? (height + 2 * pad) : 0);
+		raw->resize(raw->width(), height);
 		raw->update();
 	};
 	count();
@@ -3230,31 +3231,41 @@ object_ptr<Ui::RpWidget> Card(
 		auto p = QPainter(raw);
 		p.setRenderHint(QPainter::Antialiasing);
 		p.fillRect(raw->rect(), st::windowBg);
-		auto top = pad;
-		const auto side = Px(16);
-		const auto left = Px(16);
-		const auto x = left + side + Px(8);
-		const auto available = std::max(0, raw->width() - x - left);
+		auto top = 0;
+		const auto side = Px(27);
+		const auto left = Px(17);
+		const auto x = Px(58);
+		const auto available = std::max(0, raw->width() - x - Px(16));
 		for (const auto &given : Marks(peer)) {
 			const auto row = rowHeight(given);
+			if (top) {
+				auto color = Ui::Sand::Fg();
+				color.setAlphaF(0.08);
+				p.fillRect(
+					Px(16),
+					top,
+					raw->width() - 2 * Px(16),
+					std::max(Px(1), 1),
+					color);
+			}
 			SandMarks::Paint(p, QRectF(left, top + (row - side) / 2., side, side),
 				given.mark, Ui::Sand::Fg());
 			auto about = given.title;
 			if (given.till.isValid()) {
-				about += (about.isEmpty() ? QString() : u" · "_q)
+				about += (about.isEmpty() ? QString() : u", "_q)
 					+ Ui::Sand::Word("till ", "до ")
 					+ given.till.toString(u"dd.MM.yyyy"_q);
 			}
 			const auto line = [&](const QString &text, int offset, bool title) {
-				p.setFont(PanelFont(title ? 13 : 12, title));
+				p.setFont(PanelFont(title ? 14 : 13, title));
 				p.setPen(title ? Ui::Sand::Fg() : Ui::Sand::Sub());
 				p.drawText(QRect(x, top + offset, available, row),
 					Qt::AlignLeft | Qt::AlignVCenter,
 					p.fontMetrics().elidedText(text, Qt::ElideRight, available));
 			};
-			line(SandMarks::Name(given.mark), about.isEmpty() ? 0 : -Px(8), true);
+			line(SandMarks::Name(given.mark), about.isEmpty() ? 0 : -Px(9), true);
 			if (!about.isEmpty()) {
-				line(about, Px(8), false);
+				line(about, Px(10), false);
 			}
 			top += row;
 		}

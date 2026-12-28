@@ -193,7 +193,7 @@ void PaintCrumble(
 
 // Contents of settings and profiles are rounded cards on black.
 [[nodiscard]] int CardSide();
-void Cards(QWidget *inner);
+void Cards(QWidget *inner, int radius = 14);
 void RoundPanel(QWidget *widget);
 
 } // namespace Ui::Sand

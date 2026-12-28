@@ -16,6 +16,7 @@ import logo
 import look
 import more
 import next as fresh
+import rows
 import theme
 import tools
 import ui
@@ -397,4 +398,5 @@ fourteen.apply(root, S, edit)
 archive.apply(root, S, edit)
 fifteen.apply(root, S, edit)
 sixteen.apply(root, S, edit)
+rows.apply(root, S, edit)
 print('Sandgram applied, colors:', len(used), 'of', len(colors))

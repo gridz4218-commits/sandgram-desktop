@@ -30,7 +30,8 @@ struct Status {
 	friend inline bool operator==(const Status&, const Status&) = default;
 };
 
-// Starts quiet checks, nothing is installed without a press.
+// Starts quiet checks. A new version is installed only with a signature made
+// by a key that is not on GitHub, the restart is always left to the person.
 void Start();
 
 [[nodiscard]] rpl::producer<Status> Value();

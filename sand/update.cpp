@@ -4,6 +4,7 @@ License: GPL-3.0-or-later with OpenSSL exception, same as Telegram Desktop.
 */
 #include "ui/effects/sand_update.h"
 
+#include "base/openssl_help.h"
 #include "base/zlib_help.h"
 #include "core/application.h"
 #include "settings.h"
@@ -20,6 +21,7 @@ License: GPL-3.0-or-later with OpenSSL exception, same as Telegram Desktop.
 #include <QtCore/QJsonObject>
 #include <QtCore/QTimer>
 #include <QtCore/QVersionNumber>
+#include <QtGui/QDesktopServices>
 #include <QtNetwork/QNetworkAccessManager>
 #include <QtNetwork/QNetworkReply>
 #include <QtNetwork/QNetworkRequest>
@@ -40,8 +42,20 @@ constexpr auto kNextCheck = 6 * 60 * 60 * 1000;
 constexpr auto kMaxArchive = 400 * 1024 * 1024;
 constexpr auto kMaxProgram = 900 * 1024 * 1024;
 
+// The public halves of the keys that sign the releases, 32 bytes in base64.
+// The private ones are never on GitHub, so a stolen account or a token is
+// not enough to replace the program. Without a key nothing is installed.
+constexpr auto kKeys = std::array<const char*, 2>{
+	"", // The main one.
+	"", // The spare one.
+};
+constexpr auto kSignature = 64;
+
 struct Found {
 	QString link;
+	QString signature; // The link to it.
+	QString version;
+	QString page;
 	QByteArray hash;
 };
 
@@ -82,15 +96,88 @@ void Set(State state, int percent = 0) {
 	Variable() = now;
 }
 
-// The answer comes from the project itself, so any its name is good here.
-[[nodiscard]] bool GoodLink(const QString &link) {
+[[nodiscard]] bool HasKeys() {
+	return ranges::any_of(kKeys, [](const char *key) { return *key; });
+}
+
+[[nodiscard]] QStringList GitHubParts(const QString &link) {
 	const auto url = QUrl(link);
-	const auto parts = url.path().split('/', Qt::SkipEmptyParts);
-	return (url.scheme() == u"https"_q)
-		&& (url.host() == u"github.com"_q)
-		&& (parts.size() == 6)
+	return (url.scheme() == u"https"_q
+		&& url.host() == u"github.com"_q
+		&& url.port() < 0
+		&& url.userInfo().isEmpty())
+		? url.path().split('/', Qt::SkipEmptyParts)
+		: QStringList();
+}
+
+// The page of the release is asked by the number of the project, so its name
+// may change, but the file must be from the same project and release.
+[[nodiscard]] bool GoodLink(
+		const QString &link,
+		const QString &page,
+		const QString &tag,
+		const QString &name) {
+	const auto parts = GitHubParts(link);
+	const auto mine = GitHubParts(page);
+	return (parts.size() == 6)
+		&& (mine.size() >= 3)
+		&& !parts[0].compare(mine[0], Qt::CaseInsensitive)
+		&& !parts[1].compare(mine[1], Qt::CaseInsensitive)
+		&& (mine[2] == u"releases"_q)
 		&& (parts[2] == u"releases"_q)
-		&& (parts[3] == u"download"_q);
+		&& (parts[3] == u"download"_q)
+		&& (parts[4] == tag)
+		&& (parts[5] == name);
+}
+
+// The version is signed too, an old file can not be shown as a new one.
+[[nodiscard]] bool GoodSignature(
+		const QByteArray &signature,
+		const QString &version,
+		const QByteArray &hash) {
+	if (signature.size() != kSignature || hash.size() != 32) {
+		return false;
+	}
+	const auto text = "Sandgram release\n"
+		+ version.toUtf8()
+		+ '\n'
+		+ hash.toHex()
+		+ '\n';
+	const auto bytes = [](const QByteArray &data) {
+		return reinterpret_cast<const unsigned char*>(data.constData());
+	};
+	for (const auto encoded : kKeys) {
+		const auto raw = QByteArray::fromBase64(encoded);
+		if (raw.size() != 32) {
+			continue;
+		}
+		const auto key = EVP_PKEY_new_raw_public_key(
+			EVP_PKEY_ED25519,
+			nullptr,
+			bytes(raw),
+			raw.size());
+		const auto context = EVP_MD_CTX_new();
+		const auto good = key
+			&& context
+			&& (EVP_DigestVerifyInit(
+				context,
+				nullptr,
+				nullptr,
+				nullptr,
+				key) == 1)
+			&& (EVP_DigestVerify(
+				context,
+				bytes(signature),
+				signature.size(),
+				bytes(text),
+				text.size()) == 1);
+		EVP_MD_CTX_free(context);
+		EVP_PKEY_free(key);
+		if (good) {
+			return true;
+		}
+	}
+	return false;
 }
 
 [[nodiscard]] QString OldProgram() {
@@ -164,18 +251,35 @@ void Check(bool quiet) {
 			}
 			return;
 		}
-		for (const auto &value : root.value(u"assets"_q).toArray()) {
+		const auto page = root.value(u"html_url"_q).toString();
+		const auto tag = root.value(u"tag_name"_q).toString();
+		const auto assets = root.value(u"assets"_q).toArray();
+		const auto linkOf = [&](const QString &wanted) {
+			for (const auto &value : assets) {
+				const auto asset = value.toObject();
+				const auto link = asset.value(
+					u"browser_download_url"_q).toString();
+				if (asset.value(u"name"_q).toString() == wanted
+					&& GoodLink(link, page, tag, wanted)) {
+					return link;
+				}
+			}
+			return QString();
+		};
+		for (const auto &value : assets) {
 			const auto asset = value.toObject();
 			const auto name = asset.value(u"name"_q).toString();
-			const auto link = asset.value(
-				u"browser_download_url"_q).toString();
+			const auto link = linkOf(name);
 			const auto hash = asset.value(u"digest"_q).toString();
 			if (name.startsWith(u"Sandgram-Windows-"_q)
 				&& name.endsWith(u".zip"_q)
-				&& GoodLink(link)
+				&& !link.isEmpty()
 				&& hash.startsWith(u"sha256:"_q)) {
 				Archive() = {
 					.link = link,
+					.signature = linkOf(name + u".sig"_q),
+					.version = version,
+					.page = page,
 					.hash = QByteArray::fromHex(hash.mid(7).toLatin1()),
 				};
 				Variable() = Status{
@@ -185,7 +289,10 @@ void Check(bool quiet) {
 				// The program downloads it by itself, once for a version.
 				// Only the restart is left to the person.
 				static auto Tried = QString();
-				if (quiet && Tried != version) {
+				if (quiet
+					&& Tried != version
+					&& HasKeys()
+					&& !Archive().signature.isEmpty()) {
 					Tried = version;
 					Load();
 				}
@@ -233,13 +340,39 @@ void Check(bool quiet) {
 	return true;
 }
 
+void LoadArchive(const Found &found, const QByteArray &signature);
+
 void Load() {
 	const auto found = Archive();
 	if (found.link.isEmpty() || found.hash.size() != 32) {
 		Check(false);
 		return;
+	} else if (!HasKeys() || found.signature.isEmpty()) {
+		// Not signed, so only a person can decide, on the page itself.
+		if (!GitHubParts(found.page).isEmpty()) {
+			QDesktopServices::openUrl(QUrl(found.page));
+		}
+		return;
 	}
 	Set(State::Loading);
+	auto request = Request(found.signature);
+	request.setTransferTimeout(20 * 1000);
+	const auto reply = Network()->get(request);
+	QObject::connect(reply, &QNetworkReply::finished, reply, [=] {
+		reply->deleteLater();
+		const auto signature = QByteArray::fromBase64(
+			reply->read(1024).trimmed());
+		if (reply->error() != QNetworkReply::NoError
+			|| !GoodSignature(signature, found.version, found.hash)) {
+			LOG(("Sandgram update: the signature is wrong."));
+			Set(State::Failed);
+			return;
+		}
+		LoadArchive(found, signature);
+	});
+}
+
+void LoadArchive(const Found &found, const QByteArray &signature) {
 	auto request = Request(found.link);
 	// Without a single byte for so long the network is gone.
 	request.setTransferTimeout(45 * 1000);
@@ -261,13 +394,17 @@ void Load() {
 			return;
 		}
 		auto bytes = reply->readAll();
-		crl::async([bytes = std::move(bytes), hash = found.hash] {
-			const auto good = (QCryptographicHash::hash(
-				bytes,
-				QCryptographicHash::Sha256) == hash);
+		crl::async([=, bytes = std::move(bytes)] {
+			// What was really loaded is checked, not what GitHub says.
+			const auto good = GoodSignature(
+				signature,
+				found.version,
+				QCryptographicHash::hash(
+					bytes,
+					QCryptographicHash::Sha256));
 			const auto done = good && Install(bytes);
 			crl::on_main([=] {
-				LOG(("Sandgram update: hash %1, installed %2"
+				LOG(("Sandgram update: signed %1, installed %2"
 					).arg(Logs::b(good)
 					).arg(Logs::b(done)));
 				Set(done ? State::Ready : State::Failed);

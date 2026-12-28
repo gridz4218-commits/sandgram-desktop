@@ -1090,5 +1090,101 @@
   "All settings": [
     "Усі налаштування",
     ""
+  ],
+  "Cleaning": [
+    "Прибирання",
+    ""
+  ],
+  "forgotten channels": [
+    "забуті канали",
+    ""
+  ],
+  "Pictures without names": [
+    "Знімок без імен",
+    ""
+  ],
+  " mo.": [
+    " міс.",
+    ""
+  ],
+  "channel, ": [
+    "канал, ",
+    ""
+  ],
+  "group, ": [
+    "група, ",
+    ""
+  ],
+  " new": [
+    " нових",
+    ""
+  ],
+  ", silent": [
+    ", мовчить",
+    ""
+  ],
+  "A month": [
+    "Місяць",
+    ""
+  ],
+  "3 months": [
+    "3 місяці",
+    ""
+  ],
+  "Half a year": [
+    "Пів року",
+    ""
+  ],
+  "Not opened for longer than": [
+    "Не відкривав довше ніж",
+    ""
+  ],
+  "Nothing is forgotten here.": [
+    "Чисто, забутих каналів і груп немає.",
+    ""
+  ],
+  "Private and pinned chats and your own channels are never here.": [
+    "Особистих, закріплених і твоїх власних чатів тут немає.",
+    ""
+  ],
+  "Leave: ": [
+    "Вийти: ",
+    ""
+  ],
+  "Nothing is chosen": [
+    "Нічого не вибрано",
+    ""
+  ],
+  "Leave the chosen channels and groups: ": [
+    "Вийти з вибраних каналів і груп: ",
+    ""
+  ],
+  "Leave": [
+    "Вийти",
+    ""
+  ],
+  "Draw with the mouse to blur anything. The right button takes the last one back.": [
+    "Проведи мишкою, щоб замазати зайве. Права кнопка прибере останнє.",
+    ""
+  ],
+  "Sand behind": [
+    "Фон із піску",
+    ""
+  ],
+  "Username": [
+    "Ім'я",
+    ""
+  ],
+  "Also": [
+    "Ще",
+    ""
+  ],
+  "Phone": [
+    "Телефон",
+    ""
+  ],
+  "Link": [
+    "Посилання",
+    ""
   ]
 }

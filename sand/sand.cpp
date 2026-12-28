@@ -1973,12 +1973,13 @@ private:
 
 };
 
-constexpr auto kCardRadius = 14;
-
 // Black corners over the first and the last card.
 class CardEdge final : public QWidget {
 public:
-	CardEdge(QWidget *parent, bool top) : QWidget(parent), _top(top) {
+	CardEdge(QWidget *parent, bool top, int radius)
+	: QWidget(parent)
+	, _top(top)
+	, _radius(radius) {
 		setAttribute(Qt::WA_TransparentForMouseEvents);
 		setAttribute(Qt::WA_NoSystemBackground);
 		setFocusPolicy(Qt::NoFocus);
@@ -2005,7 +2006,7 @@ protected:
 		return QWidget::eventFilter(object, e);
 	}
 	void paintEvent(QPaintEvent *e) override {
-		const auto radius = double(Scaled(kCardRadius));
+		const auto radius = double(Scaled(_radius));
 		auto path = QPainterPath();
 		path.addRect(rect());
 		auto card = QPainterPath();
@@ -2025,7 +2026,7 @@ protected:
 private:
 	void place() {
 		const auto parent = parentWidget();
-		const auto height = Scaled(kCardRadius);
+		const auto height = Scaled(_radius);
 		setGeometry(
 			0,
 			_top ? 0 : (parent->height() - height),
@@ -2035,6 +2036,7 @@ private:
 	}
 
 	const bool _top = false;
+	const int _radius = 14;
 	bool _raising = false;
 
 };
@@ -2180,14 +2182,14 @@ protected:
 
 };
 
-void Cards(QWidget *inner) {
+void Cards(QWidget *inner, int radius) {
 	if (!inner || inner->property("sandCards").toBool()) {
 		return;
 	}
 	inner->setProperty("sandCards", true);
 	new CardFill(inner);
-	new CardEdge(inner, true);
-	new CardEdge(inner, false);
+	new CardEdge(inner, true, radius);
+	new CardEdge(inner, false, radius);
 }
 
 int Gap() {
