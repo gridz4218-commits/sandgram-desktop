@@ -119,9 +119,9 @@ if (-not $p.HasExited) {
   Tap 39 57; Start-Sleep 1
   Tap 137 413; Start-Sleep 1; Shot 'menu_winter'
   Tap 235 65; Start-Sleep 2; Shot 'main_settings'
-  Tap 300 167; Start-Sleep 2; Shot 'chat_settings'
-  Tap 300 208; Start-Sleep 2; Shot 'notifications'
-  Tap 300 126; Start-Sleep 2; Shot 'account'
+  Tap 300 208; Start-Sleep 2; Shot 'chat_settings'
+  Tap 300 249; Start-Sleep 2; Shot 'notifications'
+  Tap 300 167; Start-Sleep 2; Shot 'account'
   [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 1
   # Sandgram has its own button below the folders.
   Tap 39 647; Start-Sleep 2; Shot 'sandgram_settings'
@@ -146,6 +146,7 @@ if (-not $p.HasExited) {
 }
 # How much of one processor core an open profile takes, before and now.
 function Load($name, $file) {
+  $env:SANDGRAM_TRACKS = '200'
   New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\load_$name" | Out-Null
   $q = Start-Process $file -ArgumentList '-workdir', "$env:RUNNER_TEMP\load_$name\" -PassThru
   $script:p = $q
@@ -158,11 +159,22 @@ function Load($name, $file) {
   $q.Refresh(); $c = $q.TotalProcessorTime.TotalMilliseconds; Start-Sleep 3; $q.Refresh(); $d = $q.TotalProcessorTime.TotalMilliseconds
   "LOAD $name chat $([int](($b - $a) / 50))% profile $([int](($d - $c) / 30))%"
   Shot "load_$name"; Start-Sleep 1; Shot "load_${name}_2"
+  [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 1
+  # Up and down with the wheel, forty steps.
+  function Turn($what) {
+    $q.Refresh(); $a = $q.TotalProcessorTime.TotalMilliseconds; $t = [Diagnostics.Stopwatch]::StartNew()
+    foreach ($i in 1..40) { [W]::mouse_event(0x800, 0, 0, $(if (($i % 20) -lt 10) { -120 } else { 120 }), 0); Start-Sleep -Milliseconds 60 }
+    $q.Refresh(); "LOAD $name $what $([int](($q.TotalProcessorTime.TotalMilliseconds - $a) / $t.ElapsedMilliseconds * 100))%"
+  }
+  Tap 220 160; Start-Sleep 2; [void][W]::SetCursorPos(671, 420); Start-Sleep 1; Turn 'chat scroll'
+  Tap 39 57; Start-Sleep 1; Tap 137 278; Start-Sleep 2; [void][W]::SetCursorPos(675, 420); Start-Sleep 1; Turn 'player scroll'
+  Shot "load_${name}_player"
+  $env:SANDGRAM_TRACKS = ''
   Stop-Process $q; $q.WaitForExit()
 }
 try {
   if (-not $p.HasExited) { Stop-Process $p; $p.WaitForExit() }
-  Invoke-WebRequest 'https://github.com/sandgram-official/sandgram-desktop/releases/download/v0.12/Sandgram-Windows-v0.12.zip' -OutFile "$env:RUNNER_TEMP\old.zip"
+  Invoke-WebRequest 'https://github.com/sandgram-official/sandgram-desktop/releases/download/v0.13/Sandgram-Windows-v0.13.zip' -OutFile "$env:RUNNER_TEMP\old.zip"
   Expand-Archive "$env:RUNNER_TEMP\old.zip" "$env:RUNNER_TEMP\old" -Force
   New-NetFirewallRule -DisplayName sgold -Direction Outbound -Program "$env:RUNNER_TEMP\old\Sandgram.exe" -Action Block | Out-Null
   Load 'old' "$env:RUNNER_TEMP\old\Sandgram.exe"
