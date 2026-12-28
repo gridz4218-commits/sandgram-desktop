@@ -201,6 +201,26 @@ void Widget::step() {
 	update();
 }
 
+void Widget::follow() {
+	const auto passed = _clock.isValid()
+		? std::min(_clock.restart() / 1000., 0.06)
+		: 0.;
+	if (!_clock.isValid()) {
+		_clock.start();
+	}
+	_time += passed;
+	if (_wave >= 0.) {
+		_wave += passed;
+		if (_wave > kWave) {
+			_wave = -1.;
+		}
+	}
+	if (!_circle.isEmpty()) {
+		_last = frame(_time, devicePixelRatioF());
+		_lastTo = _to;
+	}
+}
+
 QImage Widget::frame(double seconds, double ratio) const {
 	const auto radius = float(_circle.width() * ratio / 2.);
 	const auto half = radius * (1.07f + kSpread);

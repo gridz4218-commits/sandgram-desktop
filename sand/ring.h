@@ -33,6 +33,9 @@ public:
 	// The last frame, for a header that is being scrolled.
 	void paintStill(QPainter &p, QRect circle, double opacity);
 
+	// The header paints the sand itself while the gifts are flying.
+	void follow();
+
 	[[nodiscard]] QImage frame(double seconds, double ratio) const;
 
 protected:

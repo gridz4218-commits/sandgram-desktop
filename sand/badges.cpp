@@ -3171,9 +3171,14 @@ std::vector<Given> Marks(not_null<const PeerData*> peer) {
 	return result;
 }
 
+// A badge is a bit lower than the line, as in Telegram.
+static int Side(int height) {
+	return (height * 82 + 50) / 100;
+}
+
 int Width(PeerData *peer, int height) {
 	const auto count = peer ? int(Marks(peer).size()) : 0;
-	return count * (height + Px(3)) + (count ? Px(2) : 0);
+	return count * (Side(height) + Px(3)) + (count ? Px(2) : 0);
 }
 
 int Paint(
@@ -3186,14 +3191,16 @@ int Paint(
 		return 0;
 	}
 	const auto list = Marks(peer);
+	const auto side = Side(height);
+	const auto top = position.y() + (height - side) / 2.;
 	auto left = position.x();
 	for (const auto &given : list) {
 		SandMarks::Paint(
 			p,
-			QRectF(left, position.y(), height, height),
+			QRectF(left, top, side, side),
 			given.mark,
 			color);
-		left += height + Px(3);
+		left += side + Px(3);
 	}
 	return list.empty() ? 0 : (left + Px(2) - position.x());
 }
