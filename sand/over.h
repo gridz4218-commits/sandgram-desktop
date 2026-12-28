@@ -12,6 +12,7 @@ License: GPL-3.0-or-later with OpenSSL exception, same as Telegram Desktop.
 #include <functional>
 #include <vector>
 
+class QObject;
 class QPainter;
 class QWidget;
 
@@ -46,6 +47,7 @@ private:
 		bool ready = false;
 	};
 
+	friend class Below;
 	friend QRegion Above(QWidget *widget);
 
 	[[nodiscard]] QImage *target() const;
@@ -69,20 +71,39 @@ public:
 	explicit Below(QWidget *widget) : _widget(widget) {
 	}
 
-	// The widget must be hidden. Its parent is taken as it is now.
+	// Its parent is taken as it is now, without the widget and the snow.
+	// If another card is still closing below, it is done from ready().
 	void take();
+	void ready();
 	void forget();
 	void paint(QPainter &p, const QRect &clip) const;
 
 private:
+	void grab();
+
 	QWidget * const _widget;
 	QImage _image;
+	bool _wait = false;
 
 };
 
 // The snow waits while something with this mark is shown above the chats.
 void Cover(QWidget *widget);
-[[nodiscard]] bool Covered(QWidget *body);
+[[nodiscard]] bool Covered(QWidget *inside, QWidget *except = nullptr);
+
+// Who takes the processor, only for the measurements of the author: a list
+// is written to the file from SANDGRAM_COST, nothing is done without it.
+class Cost final {
+public:
+	Cost(const QObject *receiver, int type);
+	Cost(const Cost &) = delete;
+	Cost &operator=(const Cost &) = delete;
+	~Cost();
+
+private:
+	bool _counted = false;
+
+};
 
 // What is above this widget in its window, in the widget. Other widgets
 // with a layer are transparent, only their moving places are counted.

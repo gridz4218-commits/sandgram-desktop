@@ -5,6 +5,9 @@ License: GPL-3.0-or-later with OpenSSL exception, same as Telegram Desktop.
 */
 #include "ui/effects/sand_over.h"
 
+#include <QtCore/QElapsedTimer>
+#include <QtCore/QFile>
+#include <QtCore/QPointer>
 #include <QtGui/QBackingStore>
 #include <QtGui/QPaintEngine>
 #include <QtGui/QPainter>
@@ -14,6 +17,10 @@ License: GPL-3.0-or-later with OpenSSL exception, same as Telegram Desktop.
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <map>
+#include <string>
+#include <typeinfo>
+#include <utility>
 
 namespace SandOver {
 namespace {
@@ -29,6 +36,11 @@ namespace {
 
 [[nodiscard]] std::vector<Layer*> &Layers() {
 	static auto Value = std::vector<Layer*>();
+	return Value;
+}
+
+[[nodiscard]] std::vector<QPointer<QWidget>> &Covers() {
+	static auto Value = std::vector<QPointer<QWidget>>();
 	return Value;
 }
 
@@ -213,6 +225,21 @@ bool Layer::frame(
 
 void Below::take() {
 	const auto parent = _widget->parentWidget();
+	if (Covered(parent, _widget)) {
+		_wait = true;
+		return;
+	}
+	grab();
+}
+
+void Below::ready() {
+	if (std::exchange(_wait, false)) {
+		grab();
+	}
+}
+
+void Below::grab() {
+	const auto parent = _widget->parentWidget();
 	const auto ratio = parent->devicePixelRatioF();
 	_image = QImage(
 		(QSizeF(parent->size()) * ratio).toSize(),
@@ -222,11 +249,34 @@ void Below::take() {
 	}
 	_image.setDevicePixelRatio(ratio);
 	_image.fill(Qt::black);
-	parent->render(&_image);
+	auto p = QPainter(&_image);
+	parent->render(&p, QPoint(), QRegion(), QWidget::DrawWindowBackground);
+	const auto children = parent->children();
+	for (const auto object : children) {
+		if (!object->isWidgetType()) {
+			continue;
+		}
+		const auto child = static_cast<QWidget*>(object);
+		const auto over = std::any_of(
+			Layers().begin(),
+			Layers().end(),
+			[&](Layer *layer) { return layer->_widget == child; });
+		if (child != _widget
+			&& !over
+			&& child->isVisible()
+			&& !child->isWindow()) {
+			child->render(
+				&p,
+				child->pos(),
+				QRegion(),
+				QWidget::DrawChildren);
+		}
+	}
 	_widget->setAttribute(Qt::WA_OpaquePaintEvent);
 }
 
 void Below::forget() {
+	_wait = false;
 	if (!_image.isNull()) {
 		_image = QImage();
 		_widget->setAttribute(Qt::WA_OpaquePaintEvent, false);
@@ -245,18 +295,112 @@ void Below::paint(QPainter &p, const QRect &clip) const {
 }
 
 void Cover(QWidget *widget) {
-	widget->setProperty("sandCover", true);
+	auto &all = Covers();
+	all.erase(std::remove_if(all.begin(), all.end(), [&](const auto &one) {
+		return !one || one == widget;
+	}), all.end());
+	all.push_back(widget);
 }
 
-bool Covered(QWidget *body) {
-	for (const auto object : body->children()) {
-		if (object->isWidgetType()
-			&& static_cast<QWidget*>(object)->isVisible()
-			&& object->property("sandCover").toBool()) {
-			return true;
+bool Covered(QWidget *inside, QWidget *except) {
+	const auto window = inside->window();
+	const auto &all = Covers();
+	return std::any_of(all.begin(), all.end(), [&](const auto &one) {
+		return one
+			&& one != except
+			&& one->isVisible()
+			&& one->window() == window;
+	});
+}
+
+namespace {
+
+struct CostRow {
+	qint64 spent = 0;
+	int count = 0;
+};
+struct CostNow {
+	std::string name;
+	qint64 from = 0;
+	qint64 inner = 0;
+};
+
+[[nodiscard]] const QString &CostFile() {
+	static const auto Value = qEnvironmentVariable("SANDGRAM_COST");
+	return Value;
+}
+
+struct CostState {
+	std::map<std::string, CostRow> rows;
+	std::vector<CostNow> stack;
+	QElapsedTimer clock;
+	qint64 written = 0;
+};
+
+[[nodiscard]] CostState &Costs() {
+	static auto Value = CostState();
+	return Value;
+}
+
+} // namespace
+
+Cost::Cost(const QObject *receiver, int type) {
+	if (CostFile().isEmpty()) {
+		return;
+	}
+	auto &state = Costs();
+	if (!state.clock.isValid()) {
+		state.clock.start();
+	}
+	_counted = true;
+	state.stack.push_back({
+		.name = std::string(typeid(*receiver).name())
+			+ ' '
+			+ std::to_string(type),
+		.from = state.clock.nsecsElapsed(),
+	});
+}
+
+Cost::~Cost() {
+	if (!_counted) {
+		return;
+	}
+	auto &state = Costs();
+	const auto now = state.clock.nsecsElapsed();
+	const auto done = std::move(state.stack.back());
+	state.stack.pop_back();
+	const auto whole = now - done.from;
+	auto &row = state.rows[done.name];
+	row.spent += whole - done.inner;
+	++row.count;
+	if (!state.stack.empty()) {
+		state.stack.back().inner += whole;
+		return;
+	} else if (now - state.written < 4000000000LL) {
+		return;
+	}
+	auto list = std::vector<std::pair<std::string, CostRow>>(
+		state.rows.begin(),
+		state.rows.end());
+	std::sort(list.begin(), list.end(), [](const auto &a, const auto &b) {
+		return a.second.spent > b.second.spent;
+	});
+	auto file = QFile(CostFile());
+	if (file.open(QIODevice::Append)) {
+		const auto seconds = (now - state.written) / 1000000000.;
+		file.write("COST at " + QByteArray::number(now / 1000000000) + '\n');
+		for (auto i = 0; i != std::min(int(list.size()), 14); ++i) {
+			const auto &[name, one] = list[i];
+			file.write(QByteArray::number(one.spent / 10000000. / seconds, 'f', 1)
+				+ "% "
+				+ QByteArray::number(one.count / seconds, 'f', 0)
+				+ "/s "
+				+ QByteArray(name.data(), int(name.size()))
+				+ '\n');
 		}
 	}
-	return false;
+	state.rows.clear();
+	state.written = state.clock.nsecsElapsed();
 }
 
 QRegion Above(QWidget *widget) {

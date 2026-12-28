@@ -465,6 +465,11 @@ struct Track {
 	return result;
 }
 
+[[nodiscard]] std::vector<not_null<HistoryItem*>> &DemoItems() {
+	static auto Result = std::vector<not_null<HistoryItem*>>();
+	return Result;
+}
+
 // A long list for the measurements, only in the example chats.
 void AddExamples(std::vector<Track> &tracks) {
 	static const auto Count = qEnvironmentVariableIsEmpty("SANDGRAM_DEMO")
@@ -1032,12 +1037,12 @@ Panel::Panel(
 	show();
 	raise();
 	setFocus();
-	_appear.start(
-		[=] { update(); },
-		0.,
-		1.,
-		240,
-		anim::easeOutCirc);
+	_appear.start([=] {
+		update();
+		if (!_appear.animating() && !_hiding) {
+			_below.ready();
+		}
+	}, 0., 1., 240, anim::easeOutCirc);
 }
 
 void Panel::tick() {
@@ -1327,6 +1332,9 @@ void Panel::refreshTracks() {
 		const auto self = _controller->session().userPeerId();
 		auto &music = _controller->session().data().savedMusic();
 		for (const auto &item : music.list(self)) {
+			push(item);
+		}
+		for (const auto &item : DemoItems()) {
 			push(item);
 		}
 	} else if (_shown.audio()) {
@@ -2041,10 +2049,6 @@ void Panel::hideAnimated() {
 	}, 1., 0., 160, anim::easeOutCirc);
 }
 
-[[nodiscard]] std::vector<not_null<HistoryItem*>> &DemoItems() {
-	static auto Result = std::vector<not_null<HistoryItem*>>();
-	return Result;
-}
 
 // The music instead of the chats.
 class Section final : public Ui::RpWidget {

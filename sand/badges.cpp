@@ -1167,6 +1167,7 @@ Desk::Desk(
 	_appear.start([=] {
 		update();
 		if (!_appear.animating() && !_hiding) {
+			_below.ready();
 			place();
 		}
 	}, 0., 1., 200, anim::easeOutCubic);

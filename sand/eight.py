@@ -1,6 +1,8 @@
 """0.08: the new chat screen, the menu, the updater, winter and one data folder."""
 import os, shutil
 
+import tools
+
 here = os.path.dirname(os.path.abspath(__file__))
 
 
@@ -131,40 +133,7 @@ void ChatWidget::sandLeave() {
 	session().api().sendMessage(std::move(message));
 }
 
-void ChatWidget::sandCheckLayout() {
-	using namespace SandTools;
-	const auto field = _composeControls->sandField();
-	const auto text = field->getTextWithTags();
-	const auto fixed = (On(Tool::Layout)
-		&& !field->isHidden()
-		&& text.tags.isEmpty())
-		? OtherLayout(text.text)
-		: QString();
-	if (fixed.isEmpty()) {
-		if (_sandFix) {
-			_sandFix->hide();
-		}
-		return;
-	}
-	if (!_sandFix) {
-		_sandFix = base::make_unique_q<Pill>(this);
-		_sandFix->setClickedCallback([=] {
-			const auto now = OtherLayout(field->getLastText());
-			if (!now.isEmpty()) {
-				crl::on_main(this, [=] {
-					_composeControls->setText({ now, {} });
-					_composeControls->focus();
-				});
-			}
-		});
-	}
-	_sandFix->setText(
-		Ui::Sand::Word("Fix: ", "Исправить: ") + fixed,
-		width() - 2 * field->mapTo(this, QPoint()).x());
-	_sandFix->show();
-	sandPlace();
-}
-
+LAYOUT_HERE
 void ChatWidget::sandPlace() {
 	const auto bottom = _scroll->y() + _scroll->height();
 	if (_sandHeld) {
@@ -182,6 +151,22 @@ void ChatWidget::sandPlace() {
 '''
 
 
+def layout():
+    """The same as in the old chats, only the field is inside of the controls."""
+    start = tools.HOLD.index('void HistoryWidget::sandCheckLayout() {')
+    text = tools.HOLD[start:tools.HOLD.index('void HistoryWidget::sandPlace() {')]
+    for was, now in (
+            ('HistoryWidget::', 'ChatWidget::'),
+            ('		&& _history\n', ''),
+            ('_field->x()', '_composeControls->sandField()->mapTo(this, QPoint()).x()'),
+            ('_field->', '_composeControls->sandField()->'),
+            ('setFieldText(', '_composeControls->setText('),
+            ('setInnerFocus()', '_composeControls->focus()')):
+        assert was in text, was
+        text = text.replace(was, now)
+    return text
+
+
 def chat(S, edit):
     # Telegram opens every chat with ChatWidget, not with the old HistoryWidget.
     edit(S('history/view/controls/history_view_compose_controls.h'),
@@ -194,6 +179,7 @@ def chat(S, edit):
 	void sandTakeBack(bool animated);
 	void sandLeave();
 	void sandCheckLayout();
+	void sandShowFix(const QString &text);
 	void sandPlace();
 	base::unique_qptr<SandTools::Pill> _sandFix;
 	base::unique_qptr<SandTools::Held> _sandHeld;
@@ -201,17 +187,21 @@ def chat(S, edit):
 	Api::SendOptions _sandHeldOptions;
 	crl::time _sandHeldAt = 0;
 	bool _sandReleasing = false;
+	QString _sandTyped;
+	int _sandFixed = -1;
+	bool _sandFixRefused = false;
+	bool _sandFixKeys = false;
 
 	SendPaymentHelper _sendPayment;
 '''))
     edit(S('history/view/history_view_chat_section.cpp'),
-        ('#include "ui/effects/sand.h"\n', '#include "ui/effects/sand.h"\n#include "ui/effects/sand_tools.h"\n#include "main/main_account.h"\n#include "core/application.h"\n'),
+        ('#include "ui/effects/sand.h"\n', '#include "ui/effects/sand.h"\n#include "ui/effects/sand_tools.h"\n#include "ui/effects/sand_keyboard.h"\n#include "main/main_account.h"\n#include "core/application.h"\n'),
         ('ChatWidget::~ChatWidget() {\n', 'ChatWidget::~ChatWidget() {\n	sandLeave();\n'),
         ('void ChatWidget::send(Api::SendOptions options) {\n	if (monoforumReplyMissing()) {\n		return;\n', 'void ChatWidget::send(Api::SendOptions options) {\n	if (monoforumReplyMissing() || sandHold(options)) {\n		return;\n'),
         ('	options.fromStickerSet = _composeControls->hasEmojiFromPack();\n', '	Ui::Sand::Pulse(this);\n	options.fromStickerSet = _composeControls->hasEmojiFromPack();\n'),
         ('	_composeControls->hasSendTextValue(\n', '	_composeControls->sandField()->changes(\n	) | rpl::on_next([=] {\n		sandCheckLayout();\n	}, lifetime());\n\n	_composeControls->hasSendTextValue(\n'),
         ('	_composeControlsTop = composeTop;\n', '	_composeControlsTop = composeTop;\n	if (_sandHeld || _sandFix) {\n		crl::on_main(this, [=] { sandPlace(); });\n	}\n'),
-        ('void ChatWidget::send() {\n', CHAT + 'void ChatWidget::send() {\n'))
+        ('void ChatWidget::send() {\n', CHAT.replace('LAYOUT_HERE\n', layout()) + 'void ChatWidget::send() {\n'))
 
 
 def data(S, edit):

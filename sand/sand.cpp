@@ -740,7 +740,7 @@ void Air::step() {
 	if (!window()->isActiveWindow() || !isVisible()) {
 		return;
 	}
-	if (SandOver::Covered(parentWidget())) {
+	if (SandOver::Covered(this)) {
 		// No snow over the settings, the player and other cards.
 		if (!_covered) {
 			_covered = true;

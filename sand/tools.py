@@ -278,9 +278,11 @@ void HistoryWidget::sandCheckLayout() {
 		// Right after the second letter, like the keyboard was right.
 		const auto last = text.text.back();
 		auto from = -1;
-		if (_sandFixKeys) {
-			// There is no Russian keyboard in the system.
-			if (SandKeyboard::ToRussian(last) != last) {
+		if (_sandFixKeys || _sandFixed >= 0) {
+			// There is no Russian keyboard in the system, or it was not
+			// switched yet while the word is typed very fast.
+			if ((_sandFixKeys || last.isLetter())
+				&& SandKeyboard::ToRussian(last) != last) {
 				from = text.text.size() - 1;
 			}
 		} else {
@@ -307,7 +309,7 @@ void HistoryWidget::sandCheckLayout() {
 				if (!now.startsWith(was)) {
 					return;
 				}
-				if (!_sandFixKeys) {
+				if (!_sandFixKeys && _sandFixed < 0) {
 					_sandFixed = from;
 					_sandFixKeys = !SandKeyboard::Switch(true);
 				}

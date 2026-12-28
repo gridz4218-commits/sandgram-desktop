@@ -9,6 +9,10 @@ def apply(root, S, edit):
         shutil.copy(os.path.join(here, name), S('ui/effects/sand_' + name))
     edit(os.path.join(root, 'CMakeLists.txt'),
         ('    ui/effects/sand_marks.cpp\n', '    ui/effects/sand_keyboard.cpp\n    ui/effects/sand_keyboard.h\n    ui/effects/sand_marks.cpp\n'))
+    # Who takes the processor, only with a variable for the measurements.
+    edit(S('core/sandbox.cpp'),
+        ('#include "core/sandbox.h"\n', '#include "core/sandbox.h"\n\n#include "ui/effects/sand_over.h"\n'),
+        ('		return QApplication::notify(receiver, e);\n	}\n	if (e->type() == QEvent::ApplicationDeactivate\n', '		return QApplication::notify(receiver, e);\n	}\n	const auto cost = SandOver::Cost(receiver, int(e->type()));\n	if (e->type() == QEvent::ApplicationDeactivate\n'))
     # No snow over the settings and the boxes.
     edit(S('mainwindow.cpp'),
         ('#include "mainwindow.h"\n', '#include "mainwindow.h"\n\n#include "ui/effects/sand_over.h"\n'),
