@@ -98,6 +98,12 @@ if (-not $p.HasExited) {
   # The profile: the photo falls into sand and opens over the header.
   Tap 671 56; Start-Sleep -Milliseconds 700; Shot 'profile_in'; Start-Sleep 2; Shot 'profile'
   [void][W]::SetCursorPos(646, 136); Start-Sleep 1; Shot 'profile_turn'
+  # A gift is taken, thrown into the others and comes back.
+  [W]::mouse_event(2, 0, 0, 0, 0)
+  foreach ($i in 1..12) { [void][W]::SetCursorPos(646 - 12 * $i, 136 + 5 * $i); Start-Sleep -Milliseconds 16 }
+  Shot 'gift_held'
+  foreach ($i in 1..6) { [void][W]::SetCursorPos(502 + 22 * $i, 196 - 12 * $i); Start-Sleep -Milliseconds 12 }
+  [W]::mouse_event(4, 0, 0, 0, 0); Start-Sleep -Milliseconds 90; Shot 'gift_thrown'; Start-Sleep 3; Shot 'gift_home'
   Tap 500 132; Start-Sleep -Milliseconds 260; Shot 'profile_sand'
   Start-Sleep 2; Shot 'profile_open'
   Tap 500 180; Start-Sleep 2; Shot 'profile_closed'
@@ -125,7 +131,7 @@ if (-not $p.HasExited) {
   [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 1
   # Sandgram has its own button below the folders.
   Tap 39 647; Start-Sleep 2; Shot 'sandgram_settings'
-  [void][W]::SetCursorPos(500, 450); Wheel 5; Start-Sleep 1; Shot 'sandgram_down'
+  foreach ($i in 1..5) { Tap 300 (167 + 41 * $i); Start-Sleep 2; Shot "sandgram_$i" }
   [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 4; Shot 'winter'
   # A message is chosen and becomes a picture.
   function Menu($x, $y) { [void][W]::SetCursorPos($x, $y); Start-Sleep -Milliseconds 300; [W]::mouse_event(8, 0, 0, 0, 0); [W]::mouse_event(16, 0, 0, 0, 0); Start-Sleep 1 }
