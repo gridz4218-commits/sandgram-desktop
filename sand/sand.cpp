@@ -1247,10 +1247,20 @@ private:
 	}
 
 	void typed(QObject *object, QKeyEvent *e) {
-		if (e->text().isEmpty() && e->key() != Qt::Key_Backspace) {
+		// A held key, control sequence or deletion isn't a new glyph.
+		// Leave key dispatch and autorepeat in the editor untouched.
+		if (e->isAutoRepeat()
+			|| e->key() == Qt::Key_Return || e->key() == Qt::Key_Enter
+			|| e->key() == Qt::Key_Backspace || e->key() == Qt::Key_Delete
+			|| (e->modifiers() & Qt::MetaModifier)
+			|| ((e->modifiers() & Qt::ControlModifier)
+				&& !(e->modifiers() & Qt::AltModifier))) {
 			return;
 		}
-		if (_lastSpark.isValid() && _lastSpark.elapsed() < 28) {
+		const auto text = e->text();
+		if (text.isEmpty() || (!text.front().isPrint() && !text.front().isHighSurrogate())
+			|| text.front().isSpace()
+			|| (_lastSpark.isValid() && _lastSpark.elapsed() < 70)) {
 			return;
 		}
 		auto widget = qobject_cast<QWidget*>(object);

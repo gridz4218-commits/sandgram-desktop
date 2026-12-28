@@ -13,7 +13,6 @@
 #include "window/window_session_controller.h"
 
 #include <QtCore/QSettings>
-#include <QtGui/QPainterPath>
 #include <QtWidgets/QApplication>
 #include <map>
 
@@ -63,47 +62,34 @@ const QImage &Figure(int form, QColor color) {
 	return image;
 }
 
-// Logical bounds 34 x 16. Status is always encoded by the ticks.
+// One silhouette for sent, two for read. Use the same painter in
+// the picker, chat list and message footer, including selected messages.
 void DrawReceipt(QPainter &p, QPoint center, int mode, bool unread, QColor ink) {
 	p.save();
-	p.setRenderHint(QPainter::Antialiasing);
+	p.setRenderHint(QPainter::SmoothPixmapTransform);
 	p.translate(center);
 	const auto scale = style::ConvertScale(16) / 16.;
 	p.scale(scale, scale);
-	p.translate(-17., -8.);
-	const auto drift = unread ? 4. : 0.;
-	if (mode) {
-		p.setRenderHint(QPainter::SmoothPixmapTransform);
-		p.drawImage(QRectF(drift, 0., 16., 16.), Figure(mode - 1, ink));
+	const auto &figure = Figure(mode ? mode - 1 : 0, ink);
+	p.setRenderHint(QPainter::Antialiasing);
+	const auto draw = [&](double x) {
+		p.drawImage(QRectF(x - 8., -8., 16., 16.), figure);
+		if (!mode) {
+			// A fine orbit keeps the default mark distinct from the grain-only preset.
+			p.save();
+			p.translate(x, 0.);
+			p.rotate(-18.);
+			p.setPen(QPen(ink, 1.));
+			p.setBrush(Qt::NoBrush);
+			p.drawEllipse(QPointF(), 7.25, 2.6);
+			p.restore();
+		}
+	};
+	if (unread) {
+		draw(0.);
 	} else {
-		// A short trail of sand leading into the first stroke.
-		p.setPen(Qt::NoPen);
-		p.setBrush(ink);
-		p.drawEllipse(QPointF(3. + drift, 9.), .65, .65);
-		p.drawEllipse(QPointF(5. + drift, 6.5), .7, .7);
-		p.drawEllipse(QPointF(7.5 + drift, 8.3), .9, .9);
-		p.drawEllipse(QPointF(9.5 + drift, 5.4), .85, .85);
-		p.drawEllipse(QPointF(10.5 + drift, 10.2), .75, .75);
-		p.drawEllipse(QPointF(12.2 + drift, 7.4), 1.1, 1.1);
-	}
-	p.setBrush(Qt::NoBrush);
-	auto pen = QPen(ink);
-	pen.setWidthF(2.25);
-	pen.setCapStyle(Qt::RoundCap);
-	pen.setJoinStyle(Qt::RoundJoin);
-	p.setPen(pen);
-	auto check = QPainterPath();
-	check.moveTo(15.5 + drift, 8.2);
-	check.lineTo(19.2 + drift, 12.);
-	check.lineTo(27.5 + drift, 3.6);
-	p.drawPath(check);
-	if (!unread) {
-		// Shorten the second arm so the gap remains visible at 100%.
-		auto second = QPainterPath();
-		second.moveTo(23.65, 11.05);
-		second.lineTo(24.6, 12.);
-		second.lineTo(32.9, 3.6);
-		p.drawPath(second);
+		draw(-9.);
+		draw(9.);
 	}
 	p.restore();
 }

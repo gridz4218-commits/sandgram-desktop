@@ -3203,11 +3203,18 @@ object_ptr<Ui::RpWidget> Card(
 		not_null<PeerData*> peer) {
 	auto result = object_ptr<Ui::RpWidget>(parent.get());
 	const auto raw = result.data();
-	const auto row = Px(48);
-	const auto pad = Px(4);
+	// Tight labels for ordinary badges. Keep a second line only for
+	// custom titles and expiry dates, using the same geometry for sizing.
+	const auto pad = Px(6);
+	const auto rowHeight = [](const auto &given) {
+		return Px((given.title.isEmpty() && !given.till.isValid()) ? 28 : 42);
+	};
 	const auto count = [=] {
-		const auto size = int(Marks(peer).size());
-		raw->resize(raw->width(), size ? (size * row + 2 * pad) : 0);
+		auto height = 0;
+		for (const auto &given : Marks(peer)) {
+			height += rowHeight(given);
+		}
+		raw->resize(raw->width(), height ? (height + 2 * pad) : 0);
 		raw->update();
 	};
 	count();
@@ -3217,41 +3224,30 @@ object_ptr<Ui::RpWidget> Card(
 		p.setRenderHint(QPainter::Antialiasing);
 		p.fillRect(raw->rect(), st::windowBg);
 		auto top = pad;
+		const auto side = Px(16);
+		const auto left = Px(16);
+		const auto x = left + side + Px(8);
+		const auto available = std::max(0, raw->width() - x - left);
 		for (const auto &given : Marks(peer)) {
-			const auto side = Px(28);
-			SandMarks::Paint(
-				p,
-				QRectF(Px(22), top + (row - side) / 2., side, side),
-				given.mark,
-				Ui::Sand::Fg());
+			const auto row = rowHeight(given);
+			SandMarks::Paint(p, QRectF(left, top + (row - side) / 2., side, side),
+				given.mark, Ui::Sand::Fg());
 			auto about = given.title;
 			if (given.till.isValid()) {
-				about += (about.isEmpty() ? QString() : u", "_q)
+				about += (about.isEmpty() ? QString() : u" · "_q)
 					+ Ui::Sand::Word("till ", "до ")
 					+ given.till.toString(u"dd.MM.yyyy"_q);
 			}
-			const auto text = QRect(
-				Px(64),
-				top,
-				raw->width() - Px(80),
-				row);
-			const auto single = about.isEmpty();
-			p.setPen(Ui::Sand::Fg());
-			p.setFont(PanelFont(14, true));
-			p.drawText(
-				single ? text : text.translated(0, -Px(9)),
-				Qt::AlignLeft | Qt::AlignVCenter,
-				SandMarks::Name(given.mark));
-			if (!single) {
-				p.setPen(Ui::Sand::Sub());
-				p.setFont(PanelFont(12, false));
-				p.drawText(
-					text.translated(0, Px(10)),
+			const auto line = [&](const QString &text, int offset, bool title) {
+				p.setFont(PanelFont(title ? 13 : 12, title));
+				p.setPen(title ? Ui::Sand::Fg() : Ui::Sand::Sub());
+				p.drawText(QRect(x, top + offset, available, row),
 					Qt::AlignLeft | Qt::AlignVCenter,
-					p.fontMetrics().elidedText(
-						about,
-						Qt::ElideRight,
-						text.width()));
+					p.fontMetrics().elidedText(text, Qt::ElideRight, available));
+			};
+			line(SandMarks::Name(given.mark), about.isEmpty() ? 0 : -Px(8), true);
+			if (!about.isEmpty()) {
+				line(about, Px(8), false);
 			}
 			top += row;
 		}
