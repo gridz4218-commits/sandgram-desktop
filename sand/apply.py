@@ -17,6 +17,7 @@ import look
 import more
 import next as fresh
 import rows
+import retention
 import theme
 import tools
 import ui
@@ -399,4 +400,5 @@ archive.apply(root, S, edit)
 fifteen.apply(root, S, edit)
 sixteen.apply(root, S, edit)
 rows.apply(root, S, edit)
+retention.apply(root, S, edit)
 print('Sandgram applied, colors:', len(used), 'of', len(colors))

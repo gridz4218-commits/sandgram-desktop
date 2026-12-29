@@ -1,4 +1,7 @@
 {
+  "Local copies only. Turning this off removes saved copies. Media depends on the cache.": ["Копії лише на цьому пристрої. Вимкнення видалить копії. Медіа доступні, поки вони в кеші.", ""],
+  "Keep deleted messages": ["Зберігати видалені повідомлення", ""],
+  "Deleted": ["Видалено", ""],
   "%1 is out": [
     "Вийшла %1",
     ""
