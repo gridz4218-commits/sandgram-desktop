@@ -1,0 +1,40 @@
+name: Ошибка
+description: Что-то сломалось или работает не так
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: "Эту страницу видят все. Закройте на скринах имена, номера и переписку. Об уязвимостях пишите не сюда, а как сказано в SECURITY.md."
+  - type: input
+    id: version
+    attributes:
+      label: Версия Sandgram
+      description: Настройки Sandgram → Главное
+      placeholder: "0.16"
+    validations:
+      required: true
+  - type: dropdown
+    id: windows
+    attributes:
+      label: Система
+      options: [Windows 11, Windows 10, Другая]
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: Что случилось
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Как повторить
+      placeholder: |
+        1. Открыл…
+        2. Нажал…
+        3. Увидел…
+  - type: textarea
+    id: shots
+    attributes:
+      label: Скрины или видео

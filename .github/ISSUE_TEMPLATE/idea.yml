@@ -1,0 +1,14 @@
+name: Идея
+description: Чего не хватает в Sandgram
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: Что добавить или изменить
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Когда это пригодится
