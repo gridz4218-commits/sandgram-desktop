@@ -129,6 +129,9 @@ public:
 
 	void setTight(QWidget *layout, QWidget *wrap) {
 		_corners = new SandCorners(layout, wrap);
+		_corners->setSides(
+			_above == Neighbor::Content,
+			_below == Neighbor::Content);
 		resizeToWidth(widthNoMargins());
 	}
 '''),

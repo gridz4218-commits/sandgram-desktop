@@ -21,7 +21,7 @@
 Только со страницы [Releases](https://github.com/sandgram-official/sandgram-desktop/releases). В описании каждой версии есть SHA-256 архива. Проверить его можно в PowerShell:
 
 ```powershell
-Get-FileHash .\Sandgram-Windows-v0.16.zip
+Get-FileHash .\Sandgram-Windows-v0.17.zip
 ```
 
 Если ошибка есть и в обычном Telegram Desktop, [сообщите и самому Telegram](https://telegram.org/faq#security).

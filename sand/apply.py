@@ -18,6 +18,7 @@ import more
 import next as fresh
 import rows
 import retention
+import seventeen
 import theme
 import tools
 import ui
@@ -50,15 +51,15 @@ edit(S('core/version.h'),
     ('{53F49750-6209-4FBF-9CA8-7A333C87D1ED}', '{6B0D1E52-3C7A-4F0E-9A41-5A4E44475241}'),
     ('AppName = "Telegram Desktop"_cs', 'AppName = "Sandgram"_cs'),
     ('AppFile = "Telegram"_cs', 'AppFile = "Sandgram"_cs'))
-edit(S('boxes/about_box.cpp'), ('auto result = QString::fromLatin1(AppVersionStr);', 'auto result = u"0.16"_q;'))
+edit(S('boxes/about_box.cpp'), ('auto result = QString::fromLatin1(AppVersionStr);', 'auto result = u"0.17"_q;'))
 edit(os.path.join(root, 'Resources', 'winrc', 'Telegram.rc'),
     ('FILEVERSION 7,5,4,0', 'FILEVERSION 0,8,0,0'),
     ('PRODUCTVERSION 7,5,4,0', 'PRODUCTVERSION 0,8,0,0'),
     ('"CompanyName", "Telegram FZ-LLC"', '"CompanyName", "woyd"'),
     ('"FileDescription", "Telegram Desktop"', '"FileDescription", "Sandgram"'),
-    ('"FileVersion", "7.5.4.0"', '"FileVersion", "0.16"'),
+    ('"FileVersion", "7.5.4.0"', '"FileVersion", "0.17"'),
     ('"ProductName", "Telegram Desktop"', '"ProductName", "Sandgram"'),
-    ('"ProductVersion", "7.5.4.0"', '"ProductVersion", "0.16"'))
+    ('"ProductVersion", "7.5.4.0"', '"ProductVersion", "0.17"'))
 edit(S('window/main_window.cpp'), ('u"Telegram"_q : user', 'u"Sandgram"_q : user'))
 edit(S('window/window_main_menu.cpp'), ('u"Telegram Desktop"_q', 'u"Sandgram"_q'))
 
@@ -394,4 +395,5 @@ fifteen.apply(root, S, edit)
 sixteen.apply(root, S, edit)
 rows.apply(root, S, edit)
 retention.apply(root, S, edit)
+seventeen.apply(root, S, edit)
 print('Sandgram applied, colors:', len(used), 'of', len(colors))

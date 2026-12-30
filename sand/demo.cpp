@@ -13,6 +13,7 @@ License: GPL-3.0-or-later with OpenSSL exception, same as Telegram Desktop.
 #include "data/data_session.h"
 #include "data/data_emoji_statuses.h"
 #include "data/data_user.h"
+#include "data/data_user_wallet_card.h"
 #include "ui/effects/sand_badges.h"
 #include "data/data_user.h"
 #include "history/history.h"
@@ -405,6 +406,11 @@ void StartDemo() {
 			};
 			dress(1002, QColor(0x9d, 0x70, 0xc2), QColor(0x7a, 0x4c, 0x9f));
 			dress(1004, QColor(0xe0, 0x67, 0x95), QColor(0xc7, 0x45, 0x7a));
+			controller->session().data().user(UserId(1004))->setWalletCard(
+				Data::WalletCard{
+					.address = u"UQexample0000000000000000000000000000000000000000"_q,
+					.balance = int64(312'400'000'000),
+				});
 			controller->showPeerHistory(peerFromUser(UserId(1001)));
 			if (!qEnvironmentVariableIsEmpty("SANDGRAM_DESK")) {
 				SandBadges::ShowPanel(controller);

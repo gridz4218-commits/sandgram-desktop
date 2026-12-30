@@ -45,7 +45,7 @@ def settings(S, edit):
     hide = piece('		builder.addButton({\n			.id = u"sandgram/hide"_q', '\n		});\n')
     report = piece('	builder.addButton({\n		.id = u"sandgram/report"_q', '\n	});\n')
     admin = piece('	if (SandBadges::Admin(builder.session())) {', '\n	}\n').replace('		builder.addDivider();\n', '')
-    version = piece('	builder.addDividerText(rpl::single(Ui::Sand::Word("Sandgram 0.16', '\n')
+    version = piece('	builder.addDividerText(rpl::single(Ui::Sand::Word("Sandgram 0.17', '\n')
 
     def left(code):
         return ''.join(line[1:] if line.startswith('\t') else line for line in code.splitlines(True))
