@@ -335,18 +335,11 @@ SandgramSection::SandgramSection(
 
 """
 anchor = 'void BuildSectionButtons(SectionBuilder &builder) {'
-calls = '\tbuilder.addSectionButton({\n\t\t.title = tr::lng_settings_section_devices(),'
+
 edit(S('settings/sections/settings_main.cpp'),
     ('#include "settings/sections/settings_main.h"\n',
      '#include "settings/sections/settings_main.h"\n#include "ui/effects/sand.h"\n#include "ui/widgets/buttons.h"\n'),
-    (anchor, section + anchor),
-    (calls, r"""	builder.addSectionButton({
-		.title = tr::lng_settings_sandgram(),
-		.targetSection = SandgramSection::Id(),
-		.icon = { &st::menuIconPalette },
-		.keywords = { u"sandgram"_q, u"sand"_q },
-	});
-""" + calls))
+    (anchor, section + anchor))
 
 # Use the same track on hover. Keep the thumb distinct at both endpoints.
 edit(S('info/info.style'),

@@ -24,7 +24,7 @@ def navigation(S, edit):
 		_session->showSettings(::Settings::SandgramId());'''))
     edit(S('ui/effects/sand_menu.cpp'),
         ('raw->showSettings(::Settings::SandgramId());', 'raw->showSettings(::Settings::MainId());'))
-    # Keep the regular entry as a fallback on windows without a folder rail.
+    # Only the dedicated rail button opens the mod settings.
     nav = S('ui/effects/sand_nav.cpp')
     entry = '''	{
 		::Settings::SandgramId(),
@@ -32,8 +32,7 @@ def navigation(S, edit):
 		u"Sandgram"_q,
 	},
 '''
-    edit(nav, (entry, ''), ('		Word("Everything else", "Всё остальное"),\n	},\n',
-        '		Word("Everything else", "Всё остальное"),\n	},\n' + entry))
+    edit(nav, (entry, ''))
     main = S('settings/sections/settings_main.cpp')
     edit(main,
         ('	const auto hidePhone = builder.addButton({', '''	builder.addSubsectionTitle(rpl::single(Ui::Sand::Word(
