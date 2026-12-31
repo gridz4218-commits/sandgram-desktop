@@ -109,7 +109,7 @@ struct Facet {
 	double z = 0.;
 	int side = 0; // 9 is an edge.
 	double turn = 0.;
-	double far = 0.;
+	double reach = 0.;
 	double lucky = 0.;
 };
 
@@ -166,7 +166,7 @@ struct Facet {
 				.z = point[2],
 				.side = side,
 				.turn = next() * 2. * kPi,
-				.far = next(),
+				.reach = next(),
 				.lucky = next(),
 			});
 		};
@@ -235,10 +235,10 @@ protected:
 		const auto time = _calm ? 9000. : double(_clock.elapsed());
 		const auto side = double(width());
 		const auto shrink = Smooth((time - 520.) / 620.);
-		const auto small = _hole * .84;
+		const auto tiny = _hole * .84;
 		const auto scale = side * .336 * (1. - shrink)
-			+ small * shrink
-			+ _near * (side * .23 - small) * shrink;
+			+ tiny * shrink
+			+ _near * (side * .23 - tiny) * shrink;
 		const auto center = QPointF(
 			side / 2.,
 			height() / 2. - side * .1 * (1. - shrink));
@@ -280,20 +280,20 @@ protected:
 			const auto x3 = grain.x * cosA + grain.z * sinA;
 			const auto z3 = -grain.x * sinA + grain.z * cosA;
 			const auto y3 = grain.y * cosT - z3 * sinT;
-			const auto near = grain.y * sinT + z3 * cosT;
-			const auto wide = 1. + near * .16;
+			const auto depth = grain.y * sinT + z3 * cosT;
+			const auto wide = 1. + depth * .16;
 			auto x = center.x() + x3 * scale * wide;
 			auto y = center.y() + (y3 + .02) * scale * wide;
 			auto opacity = ((grain.side == 9) ? .95 : .5)
-				* ((near > 0.) ? 1. : .26);
+				* ((depth > 0.) ? 1. : .26);
 			if (gather < 1.) {
-				const auto away = (1. - gather) * side * (.14 + grain.far * .37);
+				const auto away = (1. - gather) * side * (.14 + grain.reach * .37);
 				x += std::cos(grain.turn) * away;
 				y += std::sin(grain.turn) * away;
 				opacity *= gather;
 			}
 			if (burst > 0.) {
-				const auto away = burst * side * (.05 + grain.far * .27);
+				const auto away = burst * side * (.05 + grain.reach * .27);
 				const auto turn = grain.turn + blown * 1.8;
 				x += std::cos(turn) * away;
 				y += std::sin(turn) * away;
@@ -763,7 +763,7 @@ protected:
 			if (come <= 0.) {
 				continue;
 			}
-			const auto away = (1. - come) * (30. + grain.far * 60.);
+			const auto away = (1. - come) * (30. + grain.reach * 60.);
 			const auto turn = grain.turn + (1. - come) * 3.;
 			_canvas.dot(
 				left + (grain.x + std::cos(turn) * away) * scale,
@@ -781,7 +781,7 @@ private:
 		double x = 0.;
 		double y = 0.;
 		double start = 0.;
-		double far = 0.;
+		double reach = 0.;
 		double turn = 0.;
 		double opacity = 0.;
 		double size = 1.;
@@ -822,7 +822,7 @@ private:
 				.x = x,
 				.y = y,
 				.start = next() * 480.,
-				.far = next(),
+				.reach = next(),
 				.turn = next() * 2. * kPi,
 				.opacity = .35 + light * .65 * (.6 + next() * .4),
 				.size = (next() < .2) ? 1.5 : 1.,

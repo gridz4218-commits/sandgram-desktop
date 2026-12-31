@@ -77,10 +77,10 @@ struct Grain {
 		};
 		for (auto i = 0; i != 9500; ++i) {
 			const auto angle = next() * 2 * kPi;
-			const auto far = std::sqrt(next());
-			const auto x = std::cos(angle) * far;
-			const auto y = std::sin(angle) * far;
-			const auto z = std::sqrt(std::max(1. - far * far, 0.));
+			const auto reach = std::sqrt(next());
+			const auto x = std::cos(angle) * reach;
+			const auto y = std::sin(angle) * reach;
+			const auto z = std::sqrt(std::max(1. - reach * reach, 0.));
 			const auto light = -0.55 * x - 0.5 * y + 0.55 * z;
 			const auto belt = 0.5
 				+ 0.5 * std::sin(y * 17 + std::sin(x * 3) * 1.3);
@@ -94,9 +94,9 @@ struct Grain {
 		for (auto i = 0; i != 9000; ++i) {
 			const auto angle = next() * 2 * kPi;
 			const auto part = next();
-			const auto far = 1.38 + part * 0.78;
-			const auto x = std::cos(angle) * far;
-			const auto y = std::sin(angle) * far * 0.235;
+			const auto reach = 1.38 + part * 0.78;
+			const auto x = std::cos(angle) * reach;
+			const auto y = std::sin(angle) * reach * 0.235;
 			const auto opacity = 0.25 + next() * 0.6;
 			const auto size = (next() < 0.12) ? 3. : 2.;
 			const auto gap = (part > 0.44) && (part < 0.52);
@@ -209,10 +209,10 @@ void Compose(Face &face, const QColor &base) {
 		};
 		const auto ox = outside(x, width);
 		const auto oy = outside(y, height);
-		const auto far = std::hypot(ox, oy);
-		if (ox && oy && (edge || far > round)) {
-			x += ox * (round / far - 1.);
-			y += oy * (round / far - 1.);
+		const auto reach = std::hypot(ox, oy);
+		if (ox && oy && (edge || reach > round)) {
+			x += ox * (round / reach - 1.);
+			y += oy * (round / reach - 1.);
 		}
 		x -= width / 2.;
 		y -= height / 2.;
@@ -361,12 +361,12 @@ void Gather(
 		const auto x3 = grain.x * scale * cosY;
 		const auto z3 = -grain.x * scale * sinY;
 		const auto y3 = grain.y * scale * cosX - z3 * sinX;
-		const auto near = grain.y * scale * sinX + z3 * cosX;
-		const auto wide = deep / (deep - near);
+		const auto depth = grain.y * scale * sinX + z3 * cosX;
+		const auto wide = deep / (deep - depth);
 		auto x = center.x() + x3 * wide;
 		auto y = center.y() + y3 * wide;
 		auto opacity = grain.opacity
-			* (0.55 + 0.45 * std::clamp(near / (rest.width() / 3.), -1., 1.));
+			* (0.55 + 0.45 * std::clamp(depth / (rest.width() / 3.), -1., 1.));
 		if (part < 1.) {
 			const auto eased = Smooth(part);
 			const auto side = std::sin(part * kPi) * grain.curve;
