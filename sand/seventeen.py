@@ -902,7 +902,7 @@ def face(S, edit):
 	strictSkip: 36px;
 """))
     edit(S('info/profile/info_profile_top_bar.style'),
-        ('infoProfileTopBarBalanceSkip: 22px;', 'infoProfileTopBarBalanceSkip: 18px;'))
+        ('infoProfileTopBarBalanceSkip: 22px;', 'infoProfileTopBarBalanceSkip: 12px;'))
     # The bar is under the words, or a wide one would hide them.
     bar = """	if (_st.barSnapToLabel) {
 		const auto add = _st.barStroke / 2;

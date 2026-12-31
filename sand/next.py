@@ -1049,8 +1049,7 @@ SandFigures::SandFigures(
 , _form(form)
 , _was(form->current()) {
 	const auto count = Ui::Sand::FormCount();
-	for (auto index = 0; index <= count; ++index) {
-		const auto i = (index < count) ? index : Ui::Sand::kTreeForm;
+	for (auto i = 0; i != count; ++i) {
 		const auto tile = Ui::CreateChild<Ui::AbstractButton>(this);
 		_tiles.push_back(tile);
 		tile->setAccessibleName(Ui::Sand::FormName(i));

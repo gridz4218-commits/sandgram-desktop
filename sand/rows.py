@@ -145,6 +145,8 @@ public:
 	}
 	resizeToWidth(widthNoMargins());
 '''),
+        ('int Divider::topSkip() const {\n	return (_above == Neighbor::Content)', 'int Divider::topSkip() const {\n	return (!_corners && _above == Neighbor::Content)'),
+        ('int Divider::bottomSkip() const {\n	return (_below == Neighbor::Content)', 'int Divider::bottomSkip() const {\n	return (!_corners && _below == Neighbor::Content)'),
         ('		return top + st::boxDividerHeight + bottomSkip();\n', '		return top\n			+ (_corners ? style::ConvertScale(10) : st::boxDividerHeight)\n			+ bottomSkip();\n'),
         ('	wrap->hide(anim::type::instant);\n	items.push_back({ .kind = kind, .divider = wrap });\n', '	if (args.sandTight && !text) {\n		wrap->entity()->setTight(layout, wrap);\n	}\n	wrap->hide(anim::type::instant);\n	items.push_back({ .kind = kind, .divider = wrap });\n'),
         ('#include <QtGui/QPainter>\n', '#include <QtGui/QPainter>\n#include <QtGui/QPainterPath>\n'))

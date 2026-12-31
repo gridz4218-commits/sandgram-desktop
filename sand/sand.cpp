@@ -1329,12 +1329,6 @@ void Tint(QImage &image) {
 
 namespace {
 
-[[nodiscard]] bool Holidays() {
-	const auto date = QDate::currentDate();
-	return (date.month() == 12 && date.day() >= 15)
-		|| (date.month() == 1 && date.day() <= 14);
-}
-
 // The lamps of the tree blink, only they are painted again.
 void PaintLamps(QPainter &p, QWidget *widget, QSize fill, bool moving) {
 	constexpr auto kLamps = 84;
@@ -1439,10 +1433,8 @@ void PaintBackground(
 		scene.dirty = true;
 	}
 	const auto forced = ForcedForm();
-	const auto targetForm = (forced >= 0 && forced <= kTreeForm)
+	const auto targetForm = (forced >= 0 && forced < kTreeForm)
 		? forced
-		: (chat && Holidays() && (chat % 1000003) % 3 == 0)
-		? kTreeForm
 		: (chat ? int((chat % 1000003) % kForms) : 0);
 	if (!scene.started || scene.chat != chat || scene.to != targetForm) {
 		scene.from = scene.started ? scene.to : ((targetForm + 1) % kForms);
@@ -1763,6 +1755,9 @@ int &ForcedFormState() {
 				.toInt(),
 			-1,
 			kTreeForm);
+		if (value == kTreeForm) {
+			value = -1;
+		}
 	}
 	return value;
 }
