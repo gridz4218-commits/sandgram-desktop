@@ -151,6 +151,20 @@ if (-not $p.HasExited) {
   [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 1
   $p.Refresh(); "demo alive: $(-not $p.HasExited), $([int]($p.WorkingSet64 / 1MB)) MB, processor $([int]$p.TotalProcessorTime.TotalSeconds) s"
 }
+# The windows of the wallet with a made up address and words.
+if (-not $p.HasExited) { Stop-Process $p; $p.WaitForExit() }
+$env:SANDGRAM_WALLET = '1'
+New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\sgwallet" | Out-Null
+$p = Start-Process $Exe -ArgumentList '-workdir', "$env:RUNNER_TEMP\sgwallet\" -PassThru
+foreach ($i in 1..40) { Start-Sleep 1; $p.Refresh(); if ($p.HasExited) { "wallet demo exited with code $($p.ExitCode)"; break }; if ($p.MainWindowHandle -ne 0) { break } }
+if (-not $p.HasExited) {
+  $script:main = $p.MainWindowHandle
+  [void][W]::MoveWindow($main, 0, 0, 1000, 700, $true)
+  [void][W]::SetForegroundWindow($main)
+  foreach ($i in 1..24) { Start-Sleep -Milliseconds 850; Shot "wallet_$i" }
+}
+$env:SANDGRAM_WALLET = ''
+
 # How much of one processor core an open profile takes, before and now.
 function Load($name, $file) {
   $env:SANDGRAM_TRACKS = '200'

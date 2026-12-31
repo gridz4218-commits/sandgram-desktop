@@ -14,6 +14,9 @@ License: GPL-3.0-or-later with OpenSSL exception, same as Telegram Desktop.
 #include "data/data_emoji_statuses.h"
 #include "data/data_user.h"
 #include "data/data_user_wallet_card.h"
+#include "wallet/wallet_content.h"
+#include "wallet/wallet_panel.h"
+#include <QtCore/QTimer>
 #include "ui/effects/sand_badges.h"
 #include "data/data_user.h"
 #include "history/history.h"
@@ -412,6 +415,30 @@ void StartDemo() {
 					.balance = int64(312'400'000'000),
 				});
 			controller->showPeerHistory(peerFromUser(UserId(1001)));
+			if (!qEnvironmentVariableIsEmpty("SANDGRAM_WALLET")) {
+				const auto weak = base::make_weak(controller);
+				const auto later = [=](int seconds, Fn<void()> show) {
+					QTimer::singleShot(seconds * 1000, qApp, [=] {
+						if (weak.get()) {
+							show();
+						}
+					});
+				};
+				later(4, [=] {
+					Wallet::ShowSandExample(controller->uiShow(), false);
+				});
+				later(9, [=] {
+					controller->hideLayer(anim::type::instant);
+					Wallet::ShowSandExample(controller->uiShow(), true);
+				});
+				later(13, [=] {
+					controller->hideLayer(anim::type::instant);
+					controller->showPeerInfo(peerFromUser(UserId(1004)));
+				});
+				later(17, [=] {
+					Wallet::ShowWallet(&controller->session());
+				});
+			}
 			if (!qEnvironmentVariableIsEmpty("SANDGRAM_DESK")) {
 				SandBadges::ShowPanel(controller);
 			}

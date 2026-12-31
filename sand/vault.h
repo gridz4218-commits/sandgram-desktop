@@ -19,6 +19,9 @@ namespace SandCard {
 // How long the card gathers from the sand.
 inline constexpr auto kOpenDuration = 1500;
 
+// How long it falls back.
+inline constexpr auto kCloseDuration = 760;
+
 // A black card with a planet of sand, the light on it follows the angle.
 void Paint(
 	QPainter &p,
