@@ -435,7 +435,7 @@ void StartDemo() {
 					controller->hideLayer(anim::type::instant);
 					controller->showPeerInfo(peerFromUser(UserId(1004)));
 				});
-				later(17, [=] {
+				later(25, [=] {
 					Wallet::ShowWallet(&controller->session());
 				});
 			}

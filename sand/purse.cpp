@@ -685,7 +685,7 @@ protected:
 			p.setOpacity(.4);
 		}
 		p.setPen(Qt::NoPen);
-		p.setBrush(Ui::Sand::Fg());
+		p.setBrush(_up ? Ui::Sand::Fg() : Ui::Sand::Panel());
 		if (isOver() && !isDisabled()) {
 			p.setOpacity(.86);
 		}
@@ -693,7 +693,7 @@ protected:
 		p.setOpacity(isDisabled() ? .4 : 1.);
 		const auto unit = side / 52.;
 		p.setPen(QPen(
-			Ui::Sand::Bg(),
+			_up ? Ui::Sand::Bg() : Ui::Sand::Fg(),
 			2.4 * unit,
 			Qt::SolidLine,
 			Qt::RoundCap,

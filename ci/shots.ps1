@@ -118,12 +118,7 @@ if (-not $p.HasExited) {
   Tap 137 278; Start-Sleep 2; Shot 'player_mine'
   [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 1
   Tap 39 57; Start-Sleep 1
-  Tap 137 315; Start-Sleep 2; Shot 'newyear'
-  Tap 500 285; Start-Sleep 2; Shot 'newyear_card'
-  [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 1
-  [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 1
-  Tap 39 57; Start-Sleep 1
-  Tap 137 413; Start-Sleep 1; Shot 'menu_winter'
+  Tap 137 376; Start-Sleep 1; Shot 'menu_winter'
   Tap 235 65; Start-Sleep 2; Shot 'main_settings'
   Tap 300 208; Start-Sleep 2; Shot 'chat_settings'
   Tap 300 249; Start-Sleep 2; Shot 'notifications'
@@ -161,7 +156,14 @@ if (-not $p.HasExited) {
   $script:main = $p.MainWindowHandle
   [void][W]::MoveWindow($main, 0, 0, 1000, 700, $true)
   [void][W]::SetForegroundWindow($main)
-  foreach ($i in 1..24) { Start-Sleep -Milliseconds 850; Shot "wallet_$i" }
+  foreach ($i in 1..15) { Start-Sleep -Milliseconds 850; Shot "wallet_$i" }
+  Tap 500 262
+  foreach ($i in 1..9) { Shot "card_$i"; Start-Sleep -Milliseconds 90 }
+  Start-Sleep 1; Shot 'card_ready'
+  [System.Windows.Forms.SendKeys]::SendWait('{ESC}')
+  foreach ($i in 1..5) { Shot "card_back_$i"; Start-Sleep -Milliseconds 60 }
+  foreach ($i in 1..12) { Start-Sleep -Milliseconds 900; Shot "section_$i" }
+  Tap 39 160; Start-Sleep 1; Shot 'section_closed'
 }
 $env:SANDGRAM_WALLET = ''
 

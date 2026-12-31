@@ -584,7 +584,8 @@ bool Season(const QDate &date) {
 }
 
 bool Season() {
-	return Season(QDate::currentDate());
+	// The holidays are over, only the snow is left.
+	return false;
 }
 
 int Year() {
@@ -594,8 +595,9 @@ int Year() {
 
 bool On(Thing thing) {
 	return States()[thing]
-		&& Season()
-		&& (thing != Thing::Drifts || Ui::Sand::Winter() > 0);
+		&& ((thing == Thing::Drifts)
+			? (Ui::Sand::Winter() > 0)
+			: Season());
 }
 
 void SetOn(Thing thing, bool enabled) {
@@ -704,7 +706,7 @@ void Show(QWidget *body, bool countdown) {
 }
 
 void Watch(QWidget *body) {
-	if (!body || body->property("sandNewYear").toBool()) {
+	if (!body || !Season() || body->property("sandNewYear").toBool()) {
 		return;
 	}
 	body->setProperty("sandNewYear", true);
