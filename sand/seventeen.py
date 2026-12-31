@@ -7,8 +7,17 @@ def apply(root, S, edit):
     here = os.path.dirname(os.path.abspath(__file__))
     for name in ('vault.h', 'vault.cpp', 'purse.h', 'purse.cpp'):
         shutil.copy(os.path.join(here, name), S('ui/effects/sand_' + name))
+    for name in ('event.h', 'event.cpp'):
+        shutil.copy(os.path.join(here, name), S('ui/effects/sand_' + name))
+    with open(os.path.join(here, 'event.webp'), 'rb') as picture:
+        data = picture.read()
+    with open(S('ui/effects/sand_event_data.h'), 'w') as header:
+        header.write('#pragma once\n\ninline constexpr unsigned char kSandEventData[] = {\n')
+        for i in range(0, len(data), 16):
+            header.write('\t' + ' '.join('0x%02x,' % byte for byte in data[i:i + 16]) + '\n')
+        header.write('};\n')
     edit(os.path.join(root, 'CMakeLists.txt'),
-        ('    ui/effects/sand_marks.cpp\n', '    ui/effects/sand_purse.cpp\n    ui/effects/sand_purse.h\n    ui/effects/sand_vault.cpp\n    ui/effects/sand_vault.h\n    ui/effects/sand_marks.cpp\n'))
+        ('    ui/effects/sand_marks.cpp\n', '    ui/effects/sand_event.cpp\n    ui/effects/sand_event.h\n    ui/effects/sand_event_data.h\n    ui/effects/sand_purse.cpp\n    ui/effects/sand_purse.h\n    ui/effects/sand_vault.cpp\n    ui/effects/sand_vault.h\n    ui/effects/sand_marks.cpp\n'))
     card(S, edit)
     opening(S, edit)
     closing(S, edit)

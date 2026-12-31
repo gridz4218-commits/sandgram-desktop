@@ -41,13 +41,12 @@ def apply(root, S, edit):
         ('		Ui::Sand::RoundPanel(this);\n', '		Ui::Sand::RoundPanel(this);\n		SandNewYear::Garland(this);\n'))
     edit(S('window/window_filters_menu.cpp'),
         ('#include "window/window_filters_menu.h"', '''#include "window/window_filters_menu.h"
-#include "ui/effects/sand_holiday.h"
-#include "ui/effects/sand_newyear.h"
-#include <QtCore/QDate>'''),
+#include "mainwindow.h"
+#include "ui/effects/sand_event.h"'''),
         ('	_parent->heightValue(\n', '''	const auto clockOwner = _outer.lifetime().make_state<
 		base::unique_qptr<Ui::RpWidget>
-	>(SandHoliday::CreateCountdown(&_outer, _session, [=] {
-		_scroll.resize(_scroll.width(), std::max(0, _menu.y() - _scroll.y()));
+	>(SandEvent::CreateButton(&_outer, [=]() -> QWidget* {
+		return _session->widget()->bodyWidget();
 	}));
 	_parent->heightValue(
 '''),
@@ -56,8 +55,7 @@ def apply(root, S, edit):
          '''		auto limit = menuTop;
 		if (const auto clock = clockOwner->get()) {
 			const auto h = clock->height();
-			const auto visible = menuTop - top >= h + st::windowFiltersButtonIconsOnly.minHeight
-				&& SandNewYear::Season() && QDate::currentDate().month() == 12;
+			const auto visible = menuTop - top >= h + st::windowFiltersButtonIconsOnly.minHeight;
 			if (visible) {
 				limit -= h;
 				clock->setGeometry(left, limit, circle, h);
