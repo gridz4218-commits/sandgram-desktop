@@ -46,6 +46,8 @@ void Photo(QPainter &p, const QRectF &rect, double radius);
 void Photo(QPainter &p, const QRectF &rect, const Corners &corners);
 // Something dark covers all that was painted there.
 void Cover(QPainter &p, const QRectF &rect);
+// The same without the darkness: a section above another one.
+void Clear(QPainter &p, const QRectF &rect);
 // A ready picture of the whole window is painted instead of it, large
 // pieces of glass stay at their places.
 void Again(QPainter &p, const QRectF &rect);

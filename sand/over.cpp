@@ -291,7 +291,7 @@ void Below::forget() {
 
 void Below::paint(QPainter &p, const QRect &clip) const {
 	if (!_image.isNull()) {
-		Liquid::Cover(p, clip);
+		Liquid::Cover(p, _widget->rect());
 		const auto ratio = _image.devicePixelRatio();
 		p.drawImage(QRectF(clip), _image, QRectF(
 			clip.x() * ratio,

@@ -4,6 +4,8 @@ License: GPL-3.0-or-later with OpenSSL exception, same as Telegram Desktop.
 */
 #include "ui/effects/sand_player.h"
 
+#include "ui/effects/sand_liquid.h"
+
 #include "base/timer.h"
 #include "core/application.h"
 #include "core/core_settings.h"
@@ -2509,6 +2511,17 @@ void Section::hideAnimated() {
 void Section::paintEvent(QPaintEvent *e) {
 	auto p = QPainter(this);
 	const auto shown = _shown.value(_hiding ? 0. : 1.);
+	{
+		// The list of chats is below, only the panel itself is the same.
+		p.setOpacity(_cache.isNull() ? 1. : shown);
+		Liquid::Clear(p, rect());
+		Liquid::Glass(p, parentWidget()->rect().translated(-pos()).marginsRemoved({
+			0,
+			Px(6),
+			Px(4),
+			Px(16) }), Px(27));
+		p.setOpacity(1.);
+	}
 	if (!_cache.isNull()) {
 		p.setOpacity(shown);
 		p.fillRect(e->rect(), st::dialogsBg);

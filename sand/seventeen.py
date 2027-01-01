@@ -550,6 +550,7 @@ def section(root, S, edit):
 	setParent(host.get(), Qt::Widget);
 	setAttribute(Qt::WA_TranslucentBackground, false);
 	setAttribute(Qt::WA_OpaquePaintEvent, true);
+	setProperty("sandOver", true);
 	setCloseAllowed(false);
 	host->sizeValue() | rpl::on_next([=](QSize size) {
 		const auto width = std::min(maxWidth, size.width());

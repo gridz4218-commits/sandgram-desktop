@@ -4,6 +4,8 @@ License: GPL-3.0-or-later with OpenSSL exception, same as Telegram Desktop.
 */
 #include "ui/effects/sand_tools.h"
 
+#include "ui/effects/sand_liquid.h"
+
 #include "base/unixtime.h"
 #include "core/application.h"
 #include "data/data_chat_filters.h"
@@ -292,6 +294,7 @@ void Cover::paintEvent(QPaintEvent *e) {
 	auto hq = PainterHighQualityEnabler(p);
 	p.setOpacity(1. - _leaving.value(0.));
 	p.fillRect(rect(), Ui::Sand::Bg());
+	Liquid::Clear(p, rect());
 	const auto px = [](int value) { return style::ConvertScale(value); };
 	const auto line = Ui::Sand::Panel();
 	const auto dim = anim::color(Ui::Sand::Bg(), line, 0.6);

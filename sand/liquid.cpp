@@ -449,6 +449,7 @@ enum class Kind {
 	Glass,
 	Photo,
 	Again,
+	Clear,
 };
 
 struct Shape {
@@ -492,9 +493,15 @@ struct Access : QWidget {
 
 void Painted(QWidget *widget, const QRegion &region) {
 	auto &all = Owners();
-	const auto i = all.find(widget);
+	// It lies above the other widgets of the window and covers them.
+	const auto over = widget->testAttribute(Qt::WA_OpaquePaintEvent)
+		&& widget->property("sandOver").toBool();
+	auto i = all.find(widget);
 	if (i == all.end()) {
-		return;
+		if (!over) {
+			return;
+		}
+		i = all.emplace(widget, Owner{ .widget = widget }).first;
 	}
 	const auto device = Access::Device(widget);
 	if (!device || !Known(device)) {
@@ -514,6 +521,13 @@ void Painted(QWidget *widget, const QRegion &region) {
 		[&](const Piece &piece) {
 			return region.intersects(piece.rect.toAlignedRect());
 		}), owner.pieces.end());
+	if (over) {
+		owner.pieces.insert(owner.pieces.begin(), {
+			.kind = Kind::Clear,
+			.rect = QRectF(widget->rect()),
+			.clip = QRectF(widget->rect()),
+		});
+	}
 }
 
 [[nodiscard]] int &Paused() {
@@ -1177,7 +1191,8 @@ void Layer::fill(
 			&& shape.rect.intersected(shape.clip).contains(clip)) {
 			here.clear();
 		}
-		here.push_back({ &shape, (shape.kind == Kind::Plain)
+		here.push_back({ &shape, (shape.kind == Kind::Plain
+				|| shape.kind == Kind::Clear)
 			? nullptr
 			: &RimFor(shape.key) });
 	}
@@ -1217,10 +1232,15 @@ void Layer::fill(
 					from + _shift.x(),
 					(shape->part == 256) ? (out + from) : _half.data(),
 					till - from);
+				const auto dark = (shape->kind == Kind::Plain);
 				if (shape->part == 256) {
-					Darken(out + from, till - from);
+					if (dark) {
+						Darken(out + from, till - from);
+					}
 				} else {
-					Darken(_half.data(), till - from);
+					if (dark) {
+						Darken(_half.data(), till - from);
+					}
 					for (auto x = from; x != till; ++x) {
 						out[x] = Mix(out[x], _half[x - from], shape->part);
 					}
@@ -1411,6 +1431,14 @@ protected:
 					static_cast<QWidget*>(object),
 					static_cast<QPaintEvent*>(e)->region());
 			}
+		} else if (type == QEvent::Resize) {
+			// Its old shapes are not right any more, it is painted again.
+			const auto i = object->isWidgetType()
+				? Owners().find(static_cast<QWidget*>(object))
+				: Owners().end();
+			if (i != Owners().end()) {
+				i->second.pieces.clear();
+			}
 		} else if (type == QEvent::Show) {
 			if (object->isWidgetType()) {
 				const auto widget = static_cast<QWidget*>(object);
@@ -1539,6 +1567,12 @@ void Photo(QPainter &p, const QRectF &rect, double radius) {
 void Photo(QPainter &p, const QRectF &rect, const Corners &corners) {
 	if (On()) {
 		Add(p, Kind::Photo, rect, corners);
+	}
+}
+
+void Clear(QPainter &p, const QRectF &rect) {
+	if (On()) {
+		Add(p, Kind::Clear, rect, {});
 	}
 }
 

@@ -186,6 +186,19 @@ foreach ($try in 1, 2) {
   $p.Refresh(); "liquid alive: $(-not $p.HasExited), $([int]($p.WorkingSet64 / 1MB)) MB"
   Stop-Process $p; $p.WaitForExit()
 }
+$env:SANDGRAM_WALLET = '1'
+New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\sgliquid3" | Out-Null
+$p = Start-Process $Exe -ArgumentList '-workdir', "$env:RUNNER_TEMP\sgliquid3\" -PassThru
+foreach ($i in 1..40) { Start-Sleep 1; $p.Refresh(); if ($p.HasExited) { break }; if ($p.MainWindowHandle -ne 0) { break } }
+if (-not $p.HasExited) {
+  [void][W]::MoveWindow($p.MainWindowHandle, 0, 0, 1000, 700, $true)
+  [void][W]::SetForegroundWindow($p.MainWindowHandle)
+  Start-Sleep 13; Shot 'liquid3_wallet'
+  Tap 500 262; Start-Sleep 2; Shot 'liquid3_card'
+  [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 4; Shot 'liquid3_section'; Start-Sleep 4; Shot 'liquid3_section_2'
+  Stop-Process $p; $p.WaitForExit()
+}
+$env:SANDGRAM_WALLET = ''
 New-ItemProperty -Force 'HKCU:\Software\woyd\Sandgram' -Name liquid -Value 'false' -PropertyType String | Out-Null
 # The windows of the wallet with a made up address and words.
 if (-not $p.HasExited) { Stop-Process $p; $p.WaitForExit() }
@@ -250,8 +263,6 @@ try {
   Load 'cost' $Exe
   Set-ItemProperty 'HKCU:\Software\woyd\Sandgram' liquid 'true'
   Load 'liquid' $Exe
-  Load 'cost_liquid' $Exe
-  Get-Content "$env:RUNNER_TEMP\cost_liquid.log"
   Set-ItemProperty 'HKCU:\Software\woyd\Sandgram' liquid 'false'
   Get-Content "$env:RUNNER_TEMP\cost.log"
   # The same with the heaviest snow and the garland.
