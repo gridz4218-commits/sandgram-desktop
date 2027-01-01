@@ -5,6 +5,8 @@ License: GPL-3.0-or-later with OpenSSL exception, same as Telegram Desktop.
 */
 #include "ui/effects/sand_over.h"
 
+#include "ui/effects/sand_liquid.h"
+
 #include <QtCore/QElapsedTimer>
 #include <QtCore/QFile>
 #include <QtCore/QPointer>
@@ -60,6 +62,10 @@ QImage *Layer::target() const {
 	// There are several pictures of one window there, they are swapped.
 	return nullptr;
 #else
+	if (Liquid::On()) {
+		// The glass is added to the window after everything.
+		return nullptr;
+	}
 	const auto window = _widget->window();
 	const auto store = window->backingStore();
 	const auto device = store ? store->paintDevice() : nullptr;
@@ -285,6 +291,7 @@ void Below::forget() {
 
 void Below::paint(QPainter &p, const QRect &clip) const {
 	if (!_image.isNull()) {
+		Liquid::Cover(p, clip);
 		const auto ratio = _image.devicePixelRatio();
 		p.drawImage(QRectF(clip), _image, QRectF(
 			clip.x() * ratio,

@@ -39,13 +39,12 @@ def settings(S, edit):
     around = piece('	const auto around = std::make_shared<rpl::variable<int>>(', '\n	});\n')
     fireworks = piece('	if (SandNewYear::Season()) {', '\n	}\n')
     typing = piece('	{\n		const auto snow = std::make_shared<rpl::variable<bool>>(', '\n	}\n')
-    receipts = piece('		const auto marks = std::make_shared<rpl::variable<QString>>(SandArchive::Marks());', '\n		});\n')
     quiet = piece('		const auto time = std::make_shared<rpl::variable<QString>>(', '\n		});\n')
     waiting = piece('		builder.addButton({\n			.id = u"sandgram/waiting"_q', '\n		});\n')
     hide = piece('		builder.addButton({\n			.id = u"sandgram/hide"_q', '\n		});\n')
     report = piece('	builder.addButton({\n		.id = u"sandgram/report"_q', '\n	});\n')
     admin = piece('	if (SandBadges::Admin(builder.session())) {', '\n	}\n').replace('		builder.addDivider();\n', '')
-    version = piece('	builder.addDividerText(rpl::single(Ui::Sand::Word("Sandgram 0.17', '\n')
+    version = piece('	builder.addDividerText(rpl::single(Ui::Sand::Word("Sandgram 0.18', '\n')
 
     def left(code):
         return ''.join(line[1:] if line.startswith('\t') else line for line in code.splitlines(True))
@@ -105,7 +104,7 @@ def settings(S, edit):
             '	builder.addSkip();\n' + title('On this device', 'На этом устройстве')
             + switch('hide-own-phone', 'Hide my phone number', 'Скрыть мой номер телефона', 'menuIconPhone',
                 'Ui::Sand::HideOwnPhone().current()', '[](bool on) { Ui::Sand::SetHideOwnPhone(on); }', ['phone', 'номер', 'телефон'])
-            + left(hide) + left(receipts)
+            + left(hide)
             + '	builder.addDividerText(rpl::single(Ui::Sand::Word("Only hides your number on this device. Visibility to others is controlled in Telegram privacy settings.", "Скрывает номер только на этом устройстве. Видимость для других задаётся в настройках конфиденциальности Telegram.")));\n'),
     ]
     count = len(parts)

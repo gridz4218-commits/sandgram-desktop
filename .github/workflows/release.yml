@@ -25,7 +25,7 @@ jobs:
           (cd app && zip -qr9 "../$ZIP" .)
           SUM=$(sha256sum "$ZIP" | cut -d' ' -f1)
           git fetch -q --depth 1 origin screens
-          SHOTS="chat chat_second theme_day-blue theme_night theme_night-green profile sandgram_settings"
+          SHOTS="liquid1_chat liquid1_profile chat chat_second theme_day-blue theme_night theme_night-green profile sandgram_settings"
           for n in $SHOTS; do
             git show "FETCH_HEAD:$(git ls-tree --name-only FETCH_HEAD | grep -E "^[0-9]+_$n\.png$")" > "$n.png"
           done

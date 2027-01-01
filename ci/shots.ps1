@@ -146,6 +146,47 @@ if (-not $p.HasExited) {
   [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 1
   $p.Refresh(); "demo alive: $(-not $p.HasExited), $([int]($p.WorkingSet64 / 1MB)) MB, processor $([int]$p.TotalProcessorTime.TotalSeconds) s"
 }
+# The mode of glass above a desktop picture that is drawn here.
+if (-not $p.HasExited) { Stop-Process $p; $p.WaitForExit() }
+function Wall($file, $a, $b, $c) {
+  $m = New-Object System.Drawing.Bitmap 1920, 1080
+  $g = [System.Drawing.Graphics]::FromImage($m)
+  $f = New-Object System.Drawing.Drawing2D.LinearGradientBrush (New-Object System.Drawing.Rectangle 0, 0, 1920, 1080), $a, $b, 55.0
+  $g.FillRectangle($f, 0, 0, 1920, 1080)
+  $s = New-Object System.Drawing.SolidBrush $c
+  $g.FillEllipse($s, 520, 160, 620, 520)
+  $m.Save($file, [System.Drawing.Imaging.ImageFormat]::Jpeg)
+}
+Wall "$env:RUNNER_TEMP\wall1.jpg" ([System.Drawing.Color]::FromArgb(30, 60, 200)) ([System.Drawing.Color]::FromArgb(230, 60, 130)) ([System.Drawing.Color]::FromArgb(255, 170, 90))
+Wall "$env:RUNNER_TEMP\wall2.jpg" ([System.Drawing.Color]::FromArgb(10, 120, 130)) ([System.Drawing.Color]::FromArgb(20, 60, 40)) ([System.Drawing.Color]::FromArgb(190, 230, 120))
+New-ItemProperty -Force 'HKCU:\Software\woyd\Sandgram' -Name liquid -Value 'true' -PropertyType String | Out-Null
+foreach ($try in 1, 2) {
+  $env:SANDGRAM_WALL = "$env:RUNNER_TEMP\wall$try.jpg"
+  New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\sgliquid$try" | Out-Null
+  $p = Start-Process $Exe -ArgumentList '-workdir', "$env:RUNNER_TEMP\sgliquid$try\" -PassThru
+  foreach ($i in 1..40) { Start-Sleep 1; $p.Refresh(); if ($p.HasExited) { "liquid exited with code $($p.ExitCode)"; break }; if ($p.MainWindowHandle -ne 0) { break } }
+  if ($p.HasExited) { break }
+  [void][W]::MoveWindow($p.MainWindowHandle, 0, 0, 1000, 700, $true)
+  [void][W]::SetForegroundWindow($p.MainWindowHandle)
+  Start-Sleep 5; Shot "liquid${try}_chat"
+  Tap 220 288; Start-Sleep -Milliseconds 150; Shot "liquid${try}_press"; Start-Sleep 2; Shot "liquid${try}_second"
+  Tap 220 352; Start-Sleep 3; Shot "liquid${try}_song"
+  Tap 220 160; Start-Sleep 2; Menu 460 554; Shot "liquid${try}_menu"; [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 1
+  Tap 671 56; Start-Sleep -Milliseconds 120; Shot "liquid${try}_profile_in"; Start-Sleep 2; Shot "liquid${try}_profile"
+  [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep -Milliseconds 120; Shot "liquid${try}_profile_out"; Start-Sleep 1
+  Tap 39 57; Start-Sleep 1; Shot "liquid${try}_mine"
+  Tap 235 65; Start-Sleep 2; Shot "liquid${try}_settings"
+  [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 1
+  Tap 39 647; Start-Sleep 2; Shot "liquid${try}_sandgram"
+  [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 1
+  [void][W]::SetCursorPos(905, 660); Start-Sleep 2; Shot "liquid${try}_emoji"
+  [void][W]::SetCursorPos(600, 300); Start-Sleep 1
+  Tap 39 262; Start-Sleep 2; Shot "liquid${try}_music"
+  [void][W]::MoveWindow($p.MainWindowHandle, 20, 10, 860, 640, $true); Start-Sleep 1; Shot "liquid${try}_moved"
+  $p.Refresh(); "liquid alive: $(-not $p.HasExited), $([int]($p.WorkingSet64 / 1MB)) MB"
+  Stop-Process $p; $p.WaitForExit()
+}
+New-ItemProperty -Force 'HKCU:\Software\woyd\Sandgram' -Name liquid -Value 'false' -PropertyType String | Out-Null
 # The windows of the wallet with a made up address and words.
 if (-not $p.HasExited) { Stop-Process $p; $p.WaitForExit() }
 $env:SANDGRAM_WALLET = '1'
@@ -207,6 +248,11 @@ try {
   Load 'old' "$env:RUNNER_TEMP\old\Sandgram.exe"
   Load 'new' $Exe
   Load 'cost' $Exe
+  Set-ItemProperty 'HKCU:\Software\woyd\Sandgram' liquid 'true'
+  Load 'liquid' $Exe
+  Load 'cost_liquid' $Exe
+  Get-Content "$env:RUNNER_TEMP\cost_liquid.log"
+  Set-ItemProperty 'HKCU:\Software\woyd\Sandgram' liquid 'false'
   Get-Content "$env:RUNNER_TEMP\cost.log"
   # The same with the heaviest snow and the garland.
   New-Item 'HKCU:\Software\woyd\Sandgram' -Force -ErrorAction SilentlyContinue | Out-Null

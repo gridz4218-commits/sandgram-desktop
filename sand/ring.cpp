@@ -178,6 +178,7 @@ void Widget::paintStill(QPainter &p, QRect circle, double opacity) {
 
 void Widget::showEvent(QShowEvent *e) {
 	_clock.start();
+	_shown = _time;
 	_timer.start();
 }
 
@@ -197,6 +198,12 @@ void Widget::step() {
 		if (_wave > kWave) {
 			_wave = -1.;
 		}
+	}
+	// The sand goes slowly, half of the frames is enough after a while.
+	const auto quiet = _slow || (_wave < 0. && _time - _shown > 4.);
+	const auto interval = quiet ? 33 : 16;
+	if (_timer.interval() != interval) {
+		_timer.setInterval(interval);
 	}
 	update();
 }

@@ -58,6 +58,7 @@ private:
 	double _time = 0.; // Stops together with the window.
 	double _wave = -1.; // Seconds since the color was changed.
 	bool _slow = false;
+	double _shown = 0.; // When it has appeared, in its own time.
 
 };
 

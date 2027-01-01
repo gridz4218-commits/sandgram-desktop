@@ -1414,6 +1414,34 @@ void Start() {
 	Started = true;
 	const auto application = QCoreApplication::instance();
 	application->installEventFilter(new Watcher(application));
+#ifndef SAND_TEST
+	Liquid::Start(Weak());
+	if (Liquid::On()) {
+		Ui::SandGlass = [](
+				QPainter &p,
+				const QRect &rect,
+				double radius,
+				const QColor &color,
+				double opacity) {
+			if (color.alpha() < 250
+				|| std::abs(color.lightness() - Bg().lightness()) > 76
+				|| std::min(rect.width(), rect.height()) < style::ConvertScale(24)) {
+				return;
+			}
+			const auto was = p.opacity();
+			p.setOpacity(was * opacity);
+			Liquid::Glass(p, rect, radius);
+			p.setOpacity(was);
+		};
+		Ui::SandCover = [](QPainter &p, const QRect &rect, bool again) {
+			if (again) {
+				Liquid::Again(p);
+			} else {
+				Liquid::Cover(p, rect);
+			}
+		};
+	}
+#endif
 }
 
 void PaintBackground(
@@ -1621,6 +1649,9 @@ void SetWeak(bool enabled) {
 	}
 	WeakState() = enabled;
 	Stored().setValue(QStringLiteral("weak"), enabled);
+#ifndef SAND_TEST
+	Liquid::SetWeak(enabled);
+#endif
 	for (const auto &scene : Scenes()) {
 		if (scene->widget) {
 			scene->interval = Frame();
@@ -2193,10 +2224,26 @@ int Gap() {
 
 void PaintPanel(QPainter &p, QRect rect, const QColor &color, int radius) {
 	const auto round = radius ? radius : (rect.height() / 2.);
+	auto fill = color;
+#ifndef SAND_TEST
+	if (Liquid::On()) {
+		const auto light = Bg().lightness();
+		Liquid::SetLight(light > 128);
+		if (color.alpha() == 255
+			&& std::abs(color.lightness() - light) < 76
+			&& std::min(rect.width(), rect.height()) >= Scaled(20)) {
+			Liquid::Glass(p, rect, round);
+			if (color == Panel() || color == Rail()) {
+				// Nothing is mixed to the light that is behind the glass.
+				fill = Bg();
+			}
+		}
+	}
+#endif
 	p.save();
 	p.setRenderHint(QPainter::Antialiasing);
 	p.setPen(Qt::NoPen);
-	p.setBrush(color);
+	p.setBrush(fill);
 	p.drawRoundedRect(rect, round, round);
 	p.restore();
 }

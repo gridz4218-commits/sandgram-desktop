@@ -44,8 +44,8 @@ def navigation(S, edit):
 			"Скрывает номер только на этом устройстве. Видимость для других задаётся в настройках конфиденциальности Telegram.")));'''),
         ('	if (SandBadges::Admin(builder.session())) {\n		builder.addSkip();\n		builder.addDivider();\n		builder.addSkip();',
          '	if (SandBadges::Admin(builder.session())) {\n		builder.addDivider();'),
-        ('	builder.addSkip();\n	builder.addDividerText(rpl::single(Ui::Sand::Word("Sandgram 0.17',
-         '	builder.addDividerText(rpl::single(Ui::Sand::Word("Sandgram 0.17'),
+        ('	builder.addSkip();\n	builder.addDividerText(rpl::single(Ui::Sand::Word("Sandgram 0.18',
+         '	builder.addDividerText(rpl::single(Ui::Sand::Word("Sandgram 0.18'),
         ('	builder.addSubsectionTitle(rpl::single(Ui::Sand::Word("Background shape", "Фигура на фоне")));',
          '''	builder.addSubsectionTitle(rpl::single(Ui::Sand::Word(
 		"Appearance and effects", "Оформление и эффекты")));'''))
@@ -269,6 +269,9 @@ def language(S, edit):
 	const auto russianPack = matches("ru");
 	const auto ukrainian = matches("uk") || matches("ua")
 		|| (!russianPack && base == QLatin1String("uk"));
+	if (russianPack) {
+		return QString::fromUtf8(russian);
+	}
 	const auto i = labels.constFind(QByteArray(english));
 	if (i != labels.cend()) {
 		if (*i->key) {
@@ -281,7 +284,7 @@ def language(S, edit):
 			return QString::fromUtf8(i->uk);
 		}
 	}
-	return QString::fromUtf8((russianPack || base == QLatin1String("ru"))
+	return QString::fromUtf8((base == QLatin1String("ru"))
 		? russian : english);
 #else
 	return QString::fromUtf8(russian);

@@ -10,7 +10,7 @@ body:
     attributes:
       label: Версия Sandgram
       description: Настройки Sandgram → Главное
-      placeholder: "0.17"
+      placeholder: "0.18"
     validations:
       required: true
   - type: dropdown

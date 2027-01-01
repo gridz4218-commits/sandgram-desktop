@@ -10,7 +10,7 @@ License: GPL-3.0-or-later with OpenSSL exception, same as Telegram Desktop.
 
 namespace SandUpdate {
 
-inline constexpr auto kVersion = "0.17";
+inline constexpr auto kVersion = "0.18";
 
 enum class State {
 	Idle,
@@ -30,8 +30,8 @@ struct Status {
 	friend inline bool operator==(const Status&, const Status&) = default;
 };
 
-// Starts quiet checks. A new version is installed only with a signature made
-// by a key that is not on GitHub, the restart is always left to the person.
+// Starts quiet checks. A signed version is loaded by itself, without a key
+// it is loaded after a press. The restart is always left to the person.
 void Start();
 
 [[nodiscard]] rpl::producer<Status> Value();

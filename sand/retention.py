@@ -8,17 +8,17 @@ def apply(root, S, edit):
         name = 'kept.' + ext
         shutil.copy(Path(__file__).with_name(name), S('ui/effects/sand_' + name))
     edit(Path(root) / 'CMakeLists.txt',
-         ('    ui/effects/sand_archive.cpp\n',
-          '    ui/effects/sand_archive.cpp\n    ui/effects/sand_kept.h\n    ui/effects/sand_kept.cpp\n'))
+         ('    ui/effects/sand_tools.cpp\n',
+          '    ui/effects/sand_tools.cpp\n    ui/effects/sand_kept.h\n    ui/effects/sand_kept.cpp\n'))
 
     def patch(name, *pairs):
         header = f'#include "{name}.h"'
         edit(S(name + '.cpp'), (header, header + '\n#include "ui/effects/sand_kept.h"'), *pairs)
 
-    # Insert into the final Privacy section, immediately below the receipt picker.
+    # Insert into the final Privacy section, below the hidden window.
     main = S('settings/sections/settings_main.cpp')
     code = Path(main).read_text(encoding='utf-8')
-    start = code.index('.id = u"sandgram/receipts"_q')
+    start = code.index('.id = u"sandgram/hide"_q')
     end = code.index('\n	});', start) + len('\n	});')
     row = code[start:end]
     patch('settings/sections/settings_main', (row, row + '''

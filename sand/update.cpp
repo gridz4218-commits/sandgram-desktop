@@ -44,7 +44,9 @@ constexpr auto kMaxProgram = 900 * 1024 * 1024;
 
 // The public halves of the keys that sign the releases, 32 bytes in base64.
 // The private ones are never on GitHub, so a stolen account or a token is
-// not enough to replace the program. Without a key nothing is installed.
+// not enough to replace the program. Without a key nothing is installed by
+// itself: a person presses the button, as on the page, and the file has to
+// be the one that GitHub describes.
 constexpr auto kKeys = std::array<const char*, 2>{
 	"", // The main one.
 	"", // The spare one.
@@ -347,8 +349,12 @@ void Load() {
 	if (found.link.isEmpty() || found.hash.size() != 32) {
 		Check(false);
 		return;
-	} else if (!HasKeys() || found.signature.isEmpty()) {
-		// Not signed, so only a person can decide, on the page itself.
+	} else if (!HasKeys()) {
+		Set(State::Loading);
+		LoadArchive(found, QByteArray());
+		return;
+	} else if (found.signature.isEmpty()) {
+		// This one is not signed, though it should be.
 		if (!GitHubParts(found.page).isEmpty()) {
 			QDesktopServices::openUrl(QUrl(found.page));
 		}
@@ -396,15 +402,15 @@ void LoadArchive(const Found &found, const QByteArray &signature) {
 		auto bytes = reply->readAll();
 		crl::async([=, bytes = std::move(bytes)] {
 			// What was really loaded is checked, not what GitHub says.
-			const auto good = GoodSignature(
-				signature,
-				found.version,
-				QCryptographicHash::hash(
-					bytes,
-					QCryptographicHash::Sha256));
+			const auto hash = QCryptographicHash::hash(
+				bytes,
+				QCryptographicHash::Sha256);
+			const auto good = (hash == found.hash)
+				&& (!HasKeys()
+					|| GoodSignature(signature, found.version, hash));
 			const auto done = good && Install(bytes);
 			crl::on_main([=] {
-				LOG(("Sandgram update: signed %1, installed %2"
+				LOG(("Sandgram update: checked %1, installed %2"
 					).arg(Logs::b(good)
 					).arg(Logs::b(done)));
 				Set(done ? State::Ready : State::Failed);
