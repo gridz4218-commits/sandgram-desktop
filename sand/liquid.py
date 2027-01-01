@@ -157,6 +157,14 @@ def places(S, edit):
 	}
 	if (_showAnimation) {
 '''))
+    # The card of a profile is one piece, its parts add nothing.
+    edit(S('info/info_layer_widget.cpp'),
+        ('#include "info/info_layer_widget.h"\n', '#include "info/info_layer_widget.h"\n\n#include "ui/effects/sand_liquid.h"\n'),
+        ('	if (sandNavWidth()) {\n		Ui::Sand::PaintPanel(p, rect(), Ui::Sand::Bg(), radius);\n', '''	Liquid::Glass(p, rect(), radius);
+	const auto pause = Liquid::Pause();
+	if (sandNavWidth()) {
+		Ui::Sand::PaintPanel(p, rect(), Ui::Sand::Bg(), radius);
+'''))
     # Photos have to be seen as they are.
     edit(S('media/view/media_view_overlay_widget.cpp'),
         ('	_window->setTitle(tr::lng_mediaview_title(tr::now));\n', '	_window->setProperty("sandNoLiquid", true);\n	_window->setTitle(tr::lng_mediaview_title(tr::now));\n'))

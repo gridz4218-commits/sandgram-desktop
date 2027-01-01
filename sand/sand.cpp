@@ -1435,7 +1435,7 @@ void Start() {
 		};
 		Ui::SandCover = [](QPainter &p, const QRect &rect, bool again) {
 			if (again) {
-				Liquid::Again(p);
+				Liquid::Again(p, rect);
 			} else {
 				Liquid::Cover(p, rect);
 			}
@@ -2224,7 +2224,6 @@ int Gap() {
 
 void PaintPanel(QPainter &p, QRect rect, const QColor &color, int radius) {
 	const auto round = radius ? radius : (rect.height() / 2.);
-	auto fill = color;
 #ifndef SAND_TEST
 	if (Liquid::On()) {
 		const auto light = Bg().lightness();
@@ -2233,17 +2232,13 @@ void PaintPanel(QPainter &p, QRect rect, const QColor &color, int radius) {
 			&& std::abs(color.lightness() - light) < 76
 			&& std::min(rect.width(), rect.height()) >= Scaled(20)) {
 			Liquid::Glass(p, rect, round);
-			if (color == Panel() || color == Rail()) {
-				// Nothing is mixed to the light that is behind the glass.
-				fill = Bg();
-			}
 		}
 	}
 #endif
 	p.save();
 	p.setRenderHint(QPainter::Antialiasing);
 	p.setPen(Qt::NoPen);
-	p.setBrush(fill);
+	p.setBrush(color);
 	p.drawRoundedRect(rect, round, round);
 	p.restore();
 }

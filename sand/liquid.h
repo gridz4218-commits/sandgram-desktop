@@ -48,7 +48,17 @@ void Photo(QPainter &p, const QRectF &rect, const Corners &corners);
 void Cover(QPainter &p, const QRectF &rect);
 // A ready picture of the whole window is painted instead of it, large
 // pieces of glass stay at their places.
-void Again(QPainter &p);
+void Again(QPainter &p, const QRectF &rect);
+
+// Nothing is added while it lives.
+class Pause final {
+public:
+	Pause();
+	Pause(const Pause &) = delete;
+	Pause &operator=(const Pause &) = delete;
+	~Pause();
+
+};
 
 // The theme may be changed at any moment.
 void SetLight(bool light);

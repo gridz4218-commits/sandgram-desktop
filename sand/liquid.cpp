@@ -35,6 +35,7 @@ License: GPL-3.0-or-later with OpenSSL exception, same as Telegram Desktop.
 #include <map>
 #include <memory>
 #include <tuple>
+#include <unordered_map>
 #include <vector>
 
 #if defined(_M_X64) || defined(__SSE2__)
@@ -192,10 +193,13 @@ void Tone(Wall &wall, bool light) {
 	for (auto &c : wall.data) {
 		const auto l = gray(c);
 		const auto rich = [&](float v) {
-			const auto x = std::max(l + (v - l) * 1.45f, 0.f) * gain;
-			return most * (1.f - std::exp(-x / most));
+			return std::max(l + (v - l) * 1.35f, 0.f) * gain;
 		};
 		c = { rich(c.r), rich(c.g), rich(c.b) };
+		// Only the brightness is limited, so orange does not become green.
+		const auto top = std::max({ c.r, c.g, c.b, 0.001f });
+		const auto k = most * (1.f - std::exp(-top / most)) / top;
+		c = { c.r * k, c.g * k, c.b * k };
 	}
 }
 
@@ -444,6 +448,7 @@ enum class Kind {
 	Plain,
 	Glass,
 	Photo,
+	Again,
 };
 
 struct Shape {
@@ -454,81 +459,202 @@ struct Shape {
 	int part = 256; // While something is half transparent.
 };
 
-// What was painted after the last pass of the layer, by the window.
-struct Pass {
-	const QPaintDevice *device = nullptr;
-	std::vector<Shape> shapes;
-	std::vector<Shape> large;
+// What a widget has painted stays with it until this place is painted once
+// more. So a part that is painted alone still knows the glass it lies on.
+struct Piece {
+	Kind kind = Kind::Plain;
+	QRectF rect; // In the widget.
+	QRectF clip;
+	Corners corners;
+	double opacity = 1.;
 };
 
-[[nodiscard]] std::vector<Pass> &Passes() {
-	static auto Value = std::vector<Pass>();
+struct Owner {
+	QPointer<QWidget> widget;
+	QRect dirty; // What is painted now.
+	std::vector<Piece> pieces;
+};
+
+[[nodiscard]] std::unordered_map<const QWidget*, Owner> &Owners() {
+	static auto Value = std::unordered_map<const QWidget*, Owner>();
 	return Value;
 }
 
-// The picture of a window may be replaced before any painting.
+// Is it a picture of a window with glass, it may be replaced at any time.
 [[nodiscard]] bool Known(const QPaintDevice *device);
+
+struct Access : QWidget {
+	// It is set right before a widget is painted.
+	[[nodiscard]] static QPaintDevice *Device(const QWidget *widget) {
+		return (widget->*(&Access::redirected))(nullptr);
+	}
+};
+
+void Painted(QWidget *widget, const QRegion &region) {
+	auto &all = Owners();
+	const auto i = all.find(widget);
+	if (i == all.end()) {
+		return;
+	}
+	const auto device = Access::Device(widget);
+	if (!device || !Known(device)) {
+		// Someone takes a picture of it, nothing has changed.
+		return;
+	}
+	auto &owner = i->second;
+	owner.dirty = region.boundingRect();
+	if (owner.widget != widget) {
+		// Another widget at the same address.
+		owner.widget = widget;
+		owner.pieces.clear();
+	}
+	owner.pieces.erase(std::remove_if(
+		owner.pieces.begin(),
+		owner.pieces.end(),
+		[&](const Piece &piece) {
+			return region.intersects(piece.rect.toAlignedRect());
+		}), owner.pieces.end());
+}
+
+[[nodiscard]] int &Paused() {
+	static auto Value = 0;
+	return Value;
+}
 
 void Add(
 		QPainter &p,
 		Kind kind,
 		const QRectF &rect,
 		const Corners &corners) {
-	const auto engine = p.paintEngine();
+	const auto engine = Paused() ? nullptr : p.paintEngine();
 	const auto device = engine ? engine->paintDevice() : nullptr;
-	if (!device || !Known(device)) {
+	if (!device
+		|| !p.device()
+		|| p.device()->devType() != QInternal::Widget
+		|| !Known(device)) {
 		return;
 	}
+	const auto widget = static_cast<QWidget*>(p.device());
 	const auto transform = p.deviceTransform();
-	if (transform.type() > QTransform::TxScale) {
+	if (transform.type() > QTransform::TxScale || transform.m11() <= 0.) {
 		return;
 	}
-	const auto place = transform.mapRect(rect);
-	const auto to = QRect(
-		QPoint(int(std::lround(place.left())), int(std::lround(place.top()))),
-		QPoint(
-			int(std::lround(place.right())) - 1,
-			int(std::lround(place.bottom())) - 1));
-	auto clip = engine->systemClip().boundingRect();
-	clip = clip.isEmpty() ? to : clip.intersected(to);
-	if (p.hasClipping()) {
-		clip = clip.intersected(
-			transform.mapRect(p.clipBoundingRect()).toAlignedRect());
-	}
-	if (clip.isEmpty()) {
-		return;
-	}
-	const auto scale = transform.m11();
-	const auto most = std::min(to.width(), to.height()) / 2;
-	const auto round = [&](double radius) {
-		return std::clamp(int(std::lround(radius * scale)), 0, most);
+	const auto ratio = widget->devicePixelRatioF();
+	const auto shift = QPointF(widget->mapTo(widget->window(), QPoint()));
+	const auto local = [&](const QRectF &value) {
+		const auto place = transform.mapRect(value);
+		return QRectF(
+			place.topLeft() / ratio - shift,
+			place.size() / ratio);
 	};
-	auto &all = Passes();
-	auto i = std::find_if(all.begin(), all.end(), [&](const Pass &pass) {
-		return pass.device == device;
-	});
-	if (i == all.end()) {
-		all.push_back({ .device = device });
-		i = all.end() - 1;
-	}
-	if (i->shapes.size() > 4000) {
-		i->shapes.clear();
-	}
-	i->shapes.push_back({
+	const auto scale = transform.m11() / ratio;
+	auto piece = Piece{
 		.kind = kind,
-		.rect = to,
-		.clip = clip,
-		.key = {
-			to.width(),
-			to.height(),
-			round(corners.topLeft),
-			round(corners.topRight),
-			round(corners.bottomLeft),
-			round(corners.bottomRight),
-			int(std::lround(scale * 100.)),
+		.rect = local(rect),
+		.corners = {
+			corners.topLeft * scale,
+			corners.topRight * scale,
+			corners.bottomLeft * scale,
+			corners.bottomRight * scale,
 		},
-		.part = int(std::clamp(p.opacity(), 0., 1.) * 256.),
-	});
+		.opacity = std::clamp(p.opacity(), 0., 1.),
+	};
+	piece.clip = piece.rect;
+	auto &owner = Owners()[widget];
+	if (owner.widget != widget) {
+		owner.widget = widget;
+		owner.dirty = widget->rect();
+		owner.pieces.clear();
+	}
+	if (p.hasClipping()) {
+		// A clip of what is painted now is not a part of the shape.
+		const auto clip = local(p.clipBoundingRect());
+		const auto wide = clip.adjusted(-1., -1., 1., 1.);
+		if (!wide.contains(QRectF(owner.dirty).intersected(piece.rect))) {
+			piece.clip = piece.rect.intersected(clip);
+			if (piece.clip.isEmpty()) {
+				return;
+			}
+		}
+	}
+	if (owner.pieces.size() > 500) {
+		// A long list, only what is seen is needed.
+		const auto seen = QRectF(widget->visibleRegion().boundingRect());
+		owner.pieces.erase(std::remove_if(
+			owner.pieces.begin(),
+			owner.pieces.end(),
+			[&](const Piece &one) {
+				return !one.rect.intersects(seen);
+			}), owner.pieces.end());
+	}
+	owner.pieces.push_back(piece);
+}
+
+// All shapes of the part of a window, those that are above are later.
+void Gather(
+		const QWidget *widget,
+		QPoint shift,
+		QRect clip,
+		double ratio,
+		std::vector<Shape> &to) {
+	const auto &all = Owners();
+	const auto i = all.find(widget);
+	if (i != all.end() && i->second.widget == widget) {
+		const auto pixels = [&](const QRectF &rect) {
+			const auto left = (rect.left() + shift.x()) * ratio;
+			const auto top = (rect.top() + shift.y()) * ratio;
+			const auto right = (rect.right() + shift.x()) * ratio;
+			const auto bottom = (rect.bottom() + shift.y()) * ratio;
+			return QRect(
+				QPoint(int(std::lround(left)), int(std::lround(top))),
+				QPoint(
+					int(std::lround(right)) - 1,
+					int(std::lround(bottom)) - 1));
+		};
+		const auto bounds = pixels(QRectF(clip.translated(-shift)));
+		for (const auto &piece : i->second.pieces) {
+			const auto rect = pixels(piece.rect);
+			const auto inside = pixels(piece.clip).intersected(
+				rect).intersected(bounds);
+			if (inside.isEmpty()) {
+				continue;
+			}
+			const auto most = std::min(rect.width(), rect.height()) / 2;
+			const auto round = [&](double radius) {
+				return std::clamp(int(std::lround(radius * ratio)), 0, most);
+			};
+			to.push_back({
+				.kind = piece.kind,
+				.rect = rect,
+				.clip = inside,
+				.key = {
+					rect.width(),
+					rect.height(),
+					round(piece.corners.topLeft),
+					round(piece.corners.topRight),
+					round(piece.corners.bottomLeft),
+					round(piece.corners.bottomRight),
+					int(std::lround(ratio * 100.)),
+				},
+				.part = int(piece.opacity * 256.),
+			});
+		}
+	}
+	const auto &children = widget->children();
+	for (const auto object : children) {
+		if (!object->isWidgetType()) {
+			continue;
+		}
+		const auto child = static_cast<const QWidget*>(object);
+		if (child->isHidden() || child->isWindow()) {
+			continue;
+		}
+		const auto place = child->geometry().translated(shift);
+		const auto inside = place.intersected(clip);
+		if (!inside.isEmpty()) {
+			Gather(child, place.topLeft(), inside, ratio, to);
+		}
+	}
 }
 
 // The light is added the way two projectors shine on one screen: white
@@ -747,6 +873,8 @@ private:
 	QTimer _frames;
 	QElapsedTimer _clock;
 	std::vector<Drop> _drops;
+	std::vector<Shape> _shapes;
+	std::vector<Shape> _whole; // Before something has covered the window.
 	std::vector<QRgb> _row;
 	std::vector<QRgb> _half;
 	std::vector<QRgb> _copy;
@@ -1198,38 +1326,38 @@ void Layer::paintEvent(QPaintEvent *e) {
 	}
 	clip &= image->rect();
 
-	auto &passes = Passes();
-	auto i = std::find_if(passes.begin(), passes.end(), [&](const Pass &pass) {
-		return pass.device == image;
-	});
-	static const auto None = std::vector<Shape>();
-	const auto &list = (i == passes.end()) ? None : i->shapes;
+	const auto ratio = devicePixelRatioF();
+	const auto box = clip.boundingRect();
+	_shapes.clear();
+	Gather(window(), QPoint(), QRectF(
+		box.x() / ratio,
+		box.y() / ratio,
+		box.width() / ratio,
+		box.height() / ratio
+	).toAlignedRect().intersected(window()->rect()), ratio, _shapes);
+	auto covered = false;
+	for (auto i = 0; i != int(_shapes.size()); ++i) {
+		covered = covered || (_shapes[i].kind == Kind::Plain);
+		if (_shapes[i].kind == Kind::Again) {
+			// A ready picture of the window is there instead of it.
+			_shapes.erase(_shapes.begin(), _shapes.begin() + i + 1);
+			_shapes.insert(_shapes.begin(), _whole.begin(), _whole.end());
+			i = int(_whole.size()) - 1;
+			covered = true;
+		}
+	}
+	if (!covered
+		&& box.width() * 2 > image->width()
+		&& box.height() * 4 > image->height() * 3) {
+		_whole = _shapes;
+	}
 	if (!_light.air.isNull()) {
-		const auto box = clip.boundingRect();
 		if (!_drops.empty()) {
 			bend(*image, (clip.rectCount() == 1) ? box : QRect());
 		}
 		for (const auto &rect : clip) {
-			fill(*image, rect, list);
+			fill(*image, rect, _shapes);
 		}
-	}
-	if (i != passes.end()) {
-		if (clip.boundingRect() == image->rect()
-			&& clip.rectCount() == 1
-			&& std::none_of(list.begin(), list.end(), [](const Shape &shape) {
-				return shape.kind == Kind::Plain;
-			})) {
-			i->large.clear();
-			for (const auto &shape : list) {
-				if (shape.kind == Kind::Glass
-					&& shape.part == 256
-					&& shape.clip == shape.rect
-					&& shape.rect.width() * shape.rect.height() > 40000) {
-					i->large.push_back(shape);
-				}
-			}
-		}
-		i->shapes.clear();
 	}
 }
 
@@ -1277,7 +1405,13 @@ public:
 protected:
 	bool eventFilter(QObject *object, QEvent *e) override {
 		const auto type = e->type();
-		if (type == QEvent::Show) {
+		if (type == QEvent::Paint) {
+			if (object->isWidgetType()) {
+				Painted(
+					static_cast<QWidget*>(object),
+					static_cast<QPaintEvent*>(e)->region());
+			}
+		} else if (type == QEvent::Show) {
 			if (object->isWidgetType()) {
 				const auto widget = static_cast<QWidget*>(object);
 				if (widget->isWindow()) {
@@ -1288,6 +1422,9 @@ protected:
 			if (object->isWidgetType()
 				&& static_cast<QWidget*>(object)->isWindow()) {
 				Refresh(false);
+				std::erase_if(Owners(), [](const auto &pair) {
+					return !pair.second.widget;
+				});
 			}
 		} else if (type == QEvent::MouseButtonPress
 			&& object->isWidgetType()) {
@@ -1405,17 +1542,18 @@ void Photo(QPainter &p, const QRectF &rect, const Corners &corners) {
 	}
 }
 
-void Again(QPainter &p) {
-	const auto engine = On() ? p.paintEngine() : nullptr;
-	const auto device = engine ? engine->paintDevice() : nullptr;
-	for (auto &pass : Passes()) {
-		if (device && pass.device == device) {
-			pass.shapes.insert(
-				pass.shapes.end(),
-				pass.large.begin(),
-				pass.large.end());
-		}
+void Again(QPainter &p, const QRectF &rect) {
+	if (On()) {
+		Add(p, Kind::Again, rect, {});
 	}
+}
+
+Pause::Pause() {
+	++Paused();
+}
+
+Pause::~Pause() {
+	--Paused();
 }
 
 void SetLight(bool light) {
