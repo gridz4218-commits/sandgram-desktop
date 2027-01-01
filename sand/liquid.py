@@ -83,7 +83,7 @@ class RoundRect final {
 '''))
     # Menus and panels are glass while they grow as well.
     edit(lib('effects/panel_animation.cpp'),
-        ('#include "ui/effects/panel_animation.h"\n', '#include "ui/effects/panel_animation.h"\n\n#include "ui/round_rect.h"\n'),
+        ('#include "ui/effects/panel_animation.h"\n', '#include "ui/effects/panel_animation.h"\n\n#include "ui/round_rect.h"\n#include "styles/palette.h"\n'),
         ('''outerBottom - outerTop));
 
 	return state;
@@ -105,6 +105,7 @@ class RoundRect final {
 	return state;
 '''))
     edit(lib('widgets/inner_dropdown.cpp'),
+        ('#include "ui/widgets/inner_dropdown.h"\n', '#include "ui/widgets/inner_dropdown.h"\n\n#include "ui/round_rect.h"\n#include "styles/palette.h"\n'),
         ('		p.drawPixmap(0, 0, _cache);\n', '''		p.drawPixmap(0, 0, _cache);
 		if (SandGlass) {
 			SandGlass(
@@ -120,6 +121,7 @@ class RoundRect final {
 		}
 '''
     edit(lib('widgets/popup_menu.cpp'),
+        ('#include "ui/widgets/popup_menu.h"\n', '#include "ui/widgets/popup_menu.h"\n\n#include "ui/round_rect.h"\n'),
         ('		p.drawPixmap(0, 0, _cache);\n	} else if (_hiding || isHidden()) {\n', '		p.drawPixmap(0, 0, _cache);\n' + glass + '	} else if (_hiding || isHidden()) {\n'),
         ('	} else {\n		paintBg(p);\n	}\n', '	} else {\n		paintBg(p);\n' + glass + '	}\n'))
 
