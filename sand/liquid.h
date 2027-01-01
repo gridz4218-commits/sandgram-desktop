@@ -52,6 +52,10 @@ void Clear(QPainter &p, const QRectF &rect);
 // pieces of glass stay at their places.
 void Again(QPainter &p, const QRectF &rect);
 
+// This widget is a piece of glass as a whole, even if its children cover it
+// and it is never painted itself.
+void Keep(QWidget *widget, double radius);
+
 // Nothing is added while it lives.
 class Pause final {
 public:

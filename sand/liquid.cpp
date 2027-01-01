@@ -474,6 +474,7 @@ struct Owner {
 	QPointer<QWidget> widget;
 	QRect dirty; // What is painted now.
 	std::vector<Piece> pieces;
+	double whole = -1.; // The radius, if all of it is glass.
 };
 
 [[nodiscard]] std::unordered_map<const QWidget*, Owner> &Owners() {
@@ -514,14 +515,23 @@ void Painted(QWidget *widget, const QRegion &region) {
 		// Another widget at the same address.
 		owner.widget = widget;
 		owner.pieces.clear();
+		owner.whole = -1.;
 	}
 	owner.pieces.erase(std::remove_if(
 		owner.pieces.begin(),
 		owner.pieces.end(),
 		[&](const Piece &piece) {
-			return region.intersects(piece.rect.toAlignedRect());
+			// A part inside of a larger piece may be painted without it.
+			const auto inside = piece.rect.contains(QRectF(owner.dirty))
+				&& (piece.rect.width() * piece.rect.height()
+					> 1.02 * owner.dirty.width() * owner.dirty.height());
+			return !inside
+				&& region.intersects(piece.rect.toAlignedRect());
 		}), owner.pieces.end());
-	if (over) {
+	if (over && std::none_of(
+			owner.pieces.begin(),
+			owner.pieces.end(),
+			[](const Piece &piece) { return piece.kind == Kind::Clear; })) {
 		owner.pieces.insert(owner.pieces.begin(), {
 			.kind = Kind::Clear,
 			.rect = QRectF(widget->rect()),
@@ -579,6 +589,7 @@ void Add(
 		owner.widget = widget;
 		owner.dirty = widget->rect();
 		owner.pieces.clear();
+		owner.whole = -1.;
 	}
 	if (p.hasClipping()) {
 		// A clip of what is painted now is not a part of the shape.
@@ -600,6 +611,22 @@ void Add(
 			[&](const Piece &one) {
 				return !one.rect.intersects(seen);
 			}), owner.pieces.end());
+	}
+	const auto same = [](double a, double b) {
+		return std::abs(a - b) < 0.01;
+	};
+	for (auto &one : owner.pieces) {
+		if (one.kind == piece.kind
+			&& one.rect == piece.rect
+			&& same(one.corners.topLeft, piece.corners.topLeft)
+			&& same(one.corners.topRight, piece.corners.topRight)
+			&& same(one.corners.bottomLeft, piece.corners.bottomLeft)
+			&& same(one.corners.bottomRight, piece.corners.bottomRight)) {
+			// It was here all the time, in the same order.
+			one.clip = piece.clip;
+			one.opacity = piece.opacity;
+			return;
+		}
 	}
 	owner.pieces.push_back(piece);
 }
@@ -626,12 +653,12 @@ void Gather(
 					int(std::lround(bottom)) - 1));
 		};
 		const auto bounds = pixels(QRectF(clip.translated(-shift)));
-		for (const auto &piece : i->second.pieces) {
+		const auto add = [&](const Piece &piece) {
 			const auto rect = pixels(piece.rect);
 			const auto inside = pixels(piece.clip).intersected(
 				rect).intersected(bounds);
 			if (inside.isEmpty()) {
-				continue;
+				return;
 			}
 			const auto most = std::min(rect.width(), rect.height()) / 2;
 			const auto round = [&](double radius) {
@@ -652,6 +679,17 @@ void Gather(
 				},
 				.part = int(piece.opacity * 256.),
 			});
+		};
+		if (const auto r = i->second.whole; r >= 0.) {
+			add({
+				.kind = Kind::Glass,
+				.rect = QRectF(widget->rect()),
+				.clip = QRectF(widget->rect()),
+				.corners = { r, r, r, r },
+			});
+		}
+		for (const auto &piece : i->second.pieces) {
+			add(piece);
 		}
 	}
 	const auto &children = widget->children();
@@ -1579,6 +1617,13 @@ void Clear(QPainter &p, const QRectF &rect) {
 void Again(QPainter &p, const QRectF &rect) {
 	if (On()) {
 		Add(p, Kind::Again, rect, {});
+	}
+}
+
+void Keep(QWidget *widget, double radius) {
+	if (On()) {
+		auto &owner = Owners()[widget];
+		owner = Owner{ .widget = widget, .whole = radius };
 	}
 }
 

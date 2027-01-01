@@ -195,7 +195,7 @@ if (-not $p.HasExited) {
   [void][W]::SetForegroundWindow($p.MainWindowHandle)
   Start-Sleep 13; Shot 'liquid3_wallet'
   Tap 500 262; Start-Sleep 2; Shot 'liquid3_card'
-  [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 4; Shot 'liquid3_section'; Start-Sleep 4; Shot 'liquid3_section_2'
+  [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 13; Shot 'liquid3_section'; Start-Sleep 4; Shot 'liquid3_section_2'
   Stop-Process $p; $p.WaitForExit()
 }
 $env:SANDGRAM_WALLET = ''

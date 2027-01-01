@@ -160,8 +160,8 @@ def places(S, edit):
     # The card of a profile is one piece, its parts add nothing.
     edit(S('info/info_layer_widget.cpp'),
         ('#include "info/info_layer_widget.h"\n', '#include "info/info_layer_widget.h"\n\n#include "ui/effects/sand_liquid.h"\n'),
-        ('	if (sandNavWidth()) {\n		Ui::Sand::PaintPanel(p, rect(), Ui::Sand::Bg(), radius);\n', '''	Liquid::Glass(p, rect(), radius);
-	const auto pause = Liquid::Pause();
+        ('void LayerWidget::setupHeightConsumers() {\n', 'void LayerWidget::setupHeightConsumers() {\n	Liquid::Keep(this, st::boxRadius);\n'),
+        ('	if (sandNavWidth()) {\n		Ui::Sand::PaintPanel(p, rect(), Ui::Sand::Bg(), radius);\n', '''	const auto pause = Liquid::Pause();
 	if (sandNavWidth()) {
 		Ui::Sand::PaintPanel(p, rect(), Ui::Sand::Bg(), radius);
 '''))
