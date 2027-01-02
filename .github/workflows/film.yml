@@ -8,13 +8,14 @@ jobs:
   film:
     runs-on: windows-latest
     timeout-minutes: 15
-    env: { GH_TOKEN: "${{ github.token }}", VERSION: "${{ inputs.version }}" }
+    env: { VERSION: "${{ inputs.version }}" }
     steps:
       - uses: actions/checkout@v7
       - shell: bash
         run: |
           [[ "$VERSION" =~ ^[0-9.]+$ ]]
-          gh release download "v$VERSION" -p "Sandgram-Windows-v$VERSION.zip" -O app.zip && mkdir app && unzip -q app.zip -d app
+          curl -fsSL -o app.zip "https://github.com/$GITHUB_REPOSITORY/releases/download/v$VERSION/Sandgram-Windows-v$VERSION.zip"
+          python -m zipfile -e app.zip app
       - shell: pwsh
         run: ci/glass.ps1 -Exe "$PWD\app\Sandgram.exe" -Out "$PWD\film"
       - shell: bash
