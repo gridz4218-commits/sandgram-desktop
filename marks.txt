@@ -1,0 +1,15 @@
+MARK usual 2
+MARK switch 6.68
+MARK restart 9.59
+MARK glass 12.27
+MARK press 16.37
+MARK menu 26.29
+MARK profile 30.43
+MARK long 35.04
+MARK emoji 45.74
+MARK music 51.06
+MARK settings 55.08
+MARK wall 61.53
+MARK press2 67.72
+MARK move 72.68
+MARK end 76.6
