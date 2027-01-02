@@ -7,6 +7,7 @@ License: GPL-3.0-or-later with OpenSSL exception, same as Telegram Desktop.
 #include "ui/abstract_button.h"
 #include "ui/effects/sand.h"
 #include "ui/effects/sand_event_data.h"
+#include "ui/effects/sand_liquid.h"
 
 #include <QtCore/QElapsedTimer>
 #include <QtCore/QEvent>
@@ -176,6 +177,7 @@ protected:
 		}
 		auto p = QPainter(this);
 		p.setOpacity(Smooth(time / kIn) * (1. - away));
+		Liquid::Photo(p, rect(), 0.);
 		_layer.setDevicePixelRatio(ratio);
 		p.drawImage(0, 0, _layer);
 		_layer.setDevicePixelRatio(1.);

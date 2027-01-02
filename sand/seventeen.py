@@ -656,6 +656,8 @@ void CloseSection(not_null<Main::Session*> session);
 	SandPlayer::SetSection(window, false);
 	const auto host = Ui::CreateChild<Ui::RpWidget>(main);
 	host->setObjectName(u"sandWallet"_q);
+	host->setAttribute(Qt::WA_OpaquePaintEvent);
+	host->setProperty("sandOver", true);
 	host->resize(main->size());
 	main->sizeValue() | rpl::on_next([=](QSize size) {
 		host->resize(size);
