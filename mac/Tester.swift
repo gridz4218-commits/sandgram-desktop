@@ -8,6 +8,10 @@ let wineLink = "https://github.com/Gcenx/macOS_Wine_builds/releases/download/11.
 let wineSum = "b50dc50ec7f41d58b115a6b685d4d1315ba3c797bd3aa0f49213f2703cb82388"
 let releases = "https://api.github.com/repos/sandgram-official/sandgram-desktop/releases?per_page=30"
 
+// Wine has no WcsCreateIccProfile, the client crashes without it. This is
+// mac/mscms.c built by mingw-w64 and packed by gzip: there are no profiles.
+let colors = "H4sIAAAAAAACA+1Xz2vUQBR+u91KXe0aKIoHoVNRyEIb7K6HIj2ExnUjrrvBKoXiITEZbSA/lknEHoVKzzn6R/ToYfVU0Gvvnj178ORN1pfMbLvbBj0oWGw++PLmvfkyyXuTTCYPNxOYAoAKcjgEGACHCr/Ha2Rt/kMN3p0/WBiUOgcLj7fciPRZ+IJZPrGtIAhj8owS9jIgbkDu9taJHzpUmZ2t3hBjGC0AZ/fcxLjfQLl+oVyuQxmdKo/pEh5SwtL3Eoh2md93iulMjOjzZD4zwLxMlBIel0ajS8d80TQA9lJrAnjjN3MLYBX+HCvmxCVPQInpdixqOsrtMDkBzMRUmGPFlsiKCN1k+dK5U5U+162KHDLdTI5ue2w8VeiqOTrKdXuiVpnuYo7O5TpP1DLT1U7o9qHAqYC+81V+30hf/st1nNblfX3nk/xxLDqXG/3RO4wO0tdRHJNkePMLdiXJpfk32fhDgdH1jvsF/i3amnaHyO3ukzpZbi69coNmoyjKWQJ+a65IfFFO7SJyRuV2DSmp3Kbf36sqt13kNbUo3f+AUqUElbUcC5wFzg4Mg895RVBGfwWpG3wNWJSO1otNjHnIXeRbI3uScKs3BX5k+5HieB5oXhhRLfRCZrDwuetRaNN43L/HQl+3Agd7en0ajHdtwIYdaYxaMb1v26PzC/x9yOZR+6nJ/1Ny94nmr/3b0+s07lhR3GIsZHzv/6D1qNvqNBvZ41DgVOIngrRW3AAQAAA="
+
 struct Failure: Error { let text: String }
 
 struct Version: Identifiable, Hashable {
@@ -219,6 +223,7 @@ final class Model: ObservableObject {
                 }
                 files.createFile(atPath: ready.path, contents: nil)
             }
+            try await fix()
             guard let exe = program(version.id) else { throw Failure(text: "В архиве нет Sandgram.exe") }
             text = "Работает Sandgram \(version.id)"
             busy = false; running = true
@@ -236,6 +241,25 @@ final class Model: ObservableObject {
         } catch {
             text = (error as? Failure)?.text ?? error.localizedDescription
         }
+    }
+
+    /// What the client does not find in Wine.
+    private func fix() async throws {
+        let done = prefix.appendingPathComponent("sandgram-fixed-1")
+        if files.fileExists(atPath: done.path) { return }
+        text = "Настраиваю Windows-окружение…"
+        let packed = home.appendingPathComponent("mscms.dll.gz")
+        try Data(base64Encoded: colors)!.write(to: packed)
+        try await run("/usr/bin/gunzip", ["-f", packed.path])
+        let own = home.appendingPathComponent("mscms.dll")
+        let place = prefix.appendingPathComponent("drive_c/windows/system32/mscms.dll")
+        try? files.removeItem(at: place)
+        try files.moveItem(at: own, to: place)
+        // On Windows 7 the client asks for nothing that Wine does not have.
+        guard try await run(wine.path, ["reg", "add", "HKCU\\Software\\Wine\\DllOverrides", "/v", "mscms", "/d", "native", "/f"], windows) == 0,
+            try await run(wine.path, ["reg", "add", "HKCU\\Software\\Wine", "/v", "Version", "/d", "win7", "/f"], windows) == 0
+        else { throw Failure(text: "Windows-окружение не настроилось") }
+        files.createFile(atPath: done.path, contents: nil)
     }
 
     private func unpack(_ file: URL, _ name: String) async throws {
