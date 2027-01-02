@@ -216,11 +216,6 @@ final class Model: ObservableObject {
                 try? files.removeItem(at: prefix)
                 try files.createDirectory(at: prefix, withIntermediateDirectories: true)
                 guard try await run(wine.path, ["wineboot", "-i"], windows) == 0 else { throw Failure(text: "Wine не запустился") }
-                if (NSScreen.main?.backingScaleFactor ?? 1) > 1 {
-                    // Sharp text on a Retina screen.
-                    try await run(wine.path, ["reg", "add", "HKCU\\Software\\Wine\\Mac Driver", "/v", "RetinaMode", "/d", "y", "/f"], windows)
-                    try await run(wine.path, ["reg", "add", "HKCU\\Control Panel\\Desktop", "/v", "LogPixels", "/t", "REG_DWORD", "/d", "192", "/f"], windows)
-                }
                 files.createFile(atPath: ready.path, contents: nil)
             }
             try await fix()
@@ -245,7 +240,7 @@ final class Model: ObservableObject {
 
     /// What the client does not find in Wine.
     private func fix() async throws {
-        let done = prefix.appendingPathComponent("sandgram-fixed-1")
+        let done = prefix.appendingPathComponent("sandgram-fixed-2")
         if files.fileExists(atPath: done.path) { return }
         text = "Настраиваю Windows-окружение…"
         let packed = home.appendingPathComponent("mscms.dll.gz")
@@ -257,7 +252,10 @@ final class Model: ObservableObject {
         try files.moveItem(at: own, to: place)
         // On Windows 7 the client asks for nothing that Wine does not have.
         guard try await run(wine.path, ["reg", "add", "HKCU\\Software\\Wine\\DllOverrides", "/v", "mscms", "/d", "native", "/f"], windows) == 0,
-            try await run(wine.path, ["reg", "add", "HKCU\\Software\\Wine", "/v", "Version", "/d", "win7", "/f"], windows) == 0
+            try await run(wine.path, ["reg", "add", "HKCU\\Software\\Wine", "/v", "Version", "/d", "win7", "/f"], windows) == 0,
+            // Four times more points on a Retina screen are too heavy here.
+            try await run(wine.path, ["reg", "add", "HKCU\\Software\\Wine\\Mac Driver", "/v", "RetinaMode", "/d", "n", "/f"], windows) == 0,
+            try await run(wine.path, ["reg", "add", "HKCU\\Control Panel\\Desktop", "/v", "LogPixels", "/t", "REG_DWORD", "/d", "96", "/f"], windows) == 0
         else { throw Failure(text: "Windows-окружение не настроилось") }
         files.createFile(atPath: done.path, contents: nil)
     }
