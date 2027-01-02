@@ -74,15 +74,24 @@ final class Model: ObservableObject {
     }
 
     func refresh() async {
+        await find()
+        if !versions.contains(where: { $0.id == chosen }) { chosen = versions.first?.id ?? "" }
+    }
+
+    private func find() async {
         struct Asset: Decodable { let name: String; let browser_download_url: URL; let digest: String? }
         struct Release: Decodable { let tag_name: String; let draft: Bool; let assets: [Asset] }
         do {
-            let (data, _) = try await URLSession.shared.data(from: URL(string: releases)!)
+            let (data, answer) = try await URLSession.shared.data(from: URL(string: releases)!)
+            if (answer as? HTTPURLResponse)?.statusCode != 200 {
+                versions = try await spare()
+            } else {
             versions = try JSONDecoder().decode([Release].self, from: data).compactMap { release in
                 guard !release.draft,
                     let file = release.assets.first(where: { $0.name.hasPrefix("Sandgram-Windows") && $0.name.hasSuffix(".zip") }),
                     let sum = file.digest, sum.hasPrefix("sha256:") else { return nil }
                 return Version(id: release.tag_name, link: file.browser_download_url, sum: String(sum.dropFirst(7)))
+            }
             }
             text = "Готово к запуску"
         } catch {
@@ -93,7 +102,19 @@ final class Model: ObservableObject {
         where !versions.contains(where: { $0.id == name }) && program(name) != nil {
             versions.append(Version(id: name, link: URL(string: "about:blank")!, sum: ""))
         }
-        if !versions.contains(where: { $0.id == chosen }) { chosen = versions.first?.id ?? "" }
+    }
+
+    /// The same list without the limit of requests, but without the sums.
+    private func spare() async throws -> [Version] {
+        let page = "https://github.com/sandgram-official/sandgram-desktop/releases"
+        let (data, _) = try await URLSession.shared.data(from: URL(string: page + ".atom")!)
+        var names: [String] = []
+        for match in String(decoding: data, as: UTF8.self).matches(of: #/releases/tag/(v[0-9.]+)"/#) {
+            let name = String(match.1)
+            if !names.contains(name) { names.append(name) }
+        }
+        if names.isEmpty { throw Failure(text: "") }
+        return names.map { Version(id: $0, link: URL(string: "\(page)/download/\($0)/Sandgram-Windows-\($0).zip")!, sum: "") }
     }
 
     private func program(_ name: String) -> URL? {
@@ -113,7 +134,7 @@ final class Model: ObservableObject {
             while let data = try input.read(upToCount: 4 << 20), !data.isEmpty { hash.update(data: data) }
             return hash.finalize().map { String(format: "%02x", $0) }.joined()
         }.value
-        guard own == sum else { throw Failure(text: "Файл скачался с ошибкой, попробуй ещё раз") }
+        guard sum.isEmpty || own == sum else { throw Failure(text: "Файл скачался с ошибкой, попробуй ещё раз") }
     }
 
     @discardableResult
