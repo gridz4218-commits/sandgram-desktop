@@ -1,9 +1,13 @@
 name: Sandgram Test for Mac
 on: workflow_dispatch
+concurrency: { group: tester, cancel-in-progress: true }
 permissions: { contents: write }
 jobs:
   app:
-    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix: { os: [macos-latest, macos-15, macos-15-intel] }
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
@@ -31,18 +35,21 @@ jobs:
         if: always()
         run: |
           sw_vers; uname -m; ls /Library/Apple/usr/libexec/oah || softwareupdate --install-rosetta --agree-to-license
-          "Sandgram Test.app/Contents/MacOS/Tester" --start > out/app.txt 2>&1 &
+          "Sandgram Test.app/Contents/MacOS/Tester" --start --demo > out/app.txt 2>&1 &
           HOMEDIR="$HOME/Library/Application Support/Sandgram Test"
           for i in $(seq 1 24); do
             sleep 10
             screencapture -x out/$(printf %02d $i).png || true
             pgrep -fl Sandgram.exe && { F=$((F+1)); [ "$F" -ge 7 ] && break; } || true
           done
+          pkill Tester; sleep 3; pkill -f Sandgram.exe; sleep 3
+          "Sandgram Test.app/Contents/MacOS/Tester" --start >> out/app.txt 2>&1 &
+          sleep 35; screencapture -x out/own.png || true
           ps aux | grep -i "sandgram.exe\|wineserver" | grep -v grep | cut -c1-150 || true
           cp "$HOMEDIR/log.txt" out/log.txt || true; tail -40 out/log.txt || true
           du -sh "$HOMEDIR"/* || true
       - name: Keep
         if: always()
         run: |
-          cd out && git init -q -b tester && git add . && git -c user.name=ci -c user.email=ci@example.com commit -qm "Sandgram Test"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" tester
+          cd out && git init -q -b tester-${{ matrix.os }} && git add . && git -c user.name=ci -c user.email=ci@example.com commit -qm "Sandgram Test"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" tester-${{ matrix.os }}

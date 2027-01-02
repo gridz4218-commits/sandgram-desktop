@@ -4,7 +4,7 @@ import AppKit
 import CryptoKit
 import SwiftUI
 
-let wineLink = "https://github.com/Gcenx/macOS_Wine_builds/releases/download/11.0_1/wine-stable-11.0_1-osx64.tar.xz"
+let wineLink = "https://github.com/Gcenx/macOS_Wine_builds/releases/download/11.0_1/wine-stable-11.0_1-macos-x64.tar.xz"
 let wineSum = "b50dc50ec7f41d58b115a6b685d4d1315ba3c797bd3aa0f49213f2703cb82388"
 let releases = "https://api.github.com/repos/sandgram-official/sandgram-desktop/releases?per_page=30"
 
@@ -37,7 +37,7 @@ final class Loader: NSObject, URLSessionDownloadDelegate {
         let code = (task.response as? HTTPURLResponse)?.statusCode ?? 0
         let copy = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         do {
-            guard code == 200 else { throw Failure(text: "Сервер ответил кодом \(code)") }
+            guard code == 200 else { throw Failure(text: "Не скачалось: \(task.originalRequest?.url?.lastPathComponent ?? ""), код \(code)") }
             try FileManager.default.moveItem(at: place, to: copy)
             go?.resume(returning: copy)
         } catch {
@@ -54,7 +54,9 @@ final class Loader: NSObject, URLSessionDownloadDelegate {
 final class Model: ObservableObject {
     @Published var versions: [Version] = []
     @Published var chosen = ""
-    @Published var demo = true
+    @Published var demo = UserDefaults.standard.bool(forKey: "demo") {
+        didSet { UserDefaults.standard.set(demo, forKey: "demo") }
+    }
     @Published var text = "Ищу версии…"
     @Published var part: Double?
     @Published var busy = false
@@ -64,7 +66,11 @@ final class Model: ObservableObject {
     private let home: URL
     private var apps: URL { home.appendingPathComponent("versions") }
     private var prefix: URL { home.appendingPathComponent("windows") }
-    private var wine: URL { home.appendingPathComponent("wine/Wine Stable.app/Contents/Resources/wine/bin/wine") }
+    private var wine: URL {
+        let place = home.appendingPathComponent("wine")
+        let name = (try? files.contentsOfDirectory(atPath: place.path))?.first { $0.hasSuffix(".app") }
+        return place.appendingPathComponent((name ?? "Wine.app") + "/Contents/Resources/wine/bin/wine")
+    }
     private var log: URL { home.appendingPathComponent("log.txt") }
 
     init() {
@@ -292,8 +298,8 @@ struct Screen: View {
                 ForEach(model.versions) { Text($0.id).tag($0.id) }
             }
             Picker("Режим", selection: $model.demo) {
-                Text("Демо-чаты").tag(true)
                 Text("Свой аккаунт").tag(false)
+                Text("Демо-чаты").tag(true)
             }.pickerStyle(.segmented)
             VStack(alignment: .leading, spacing: 8) {
                 Text(model.text).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
@@ -350,7 +356,10 @@ struct Tester: App {
                 NSApp.activate(ignoringOtherApps: true)
                 await model.refresh()
                 // For the check of a build.
-                if CommandLine.arguments.contains("--start") { await model.start() }
+                if CommandLine.arguments.contains("--start") {
+                    model.demo = CommandLine.arguments.contains("--demo")
+                    await model.start()
+                }
             }
         }.windowResizability(.contentSize)
     }
