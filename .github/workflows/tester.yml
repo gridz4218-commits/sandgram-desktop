@@ -1,0 +1,48 @@
+name: Sandgram Test for Mac
+on: workflow_dispatch
+permissions: { contents: write }
+jobs:
+  app:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build
+        run: |
+          APP="Sandgram Test.app"
+          mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" Icon.iconset out
+          for arch in arm64 x86_64; do
+            swiftc -parse-as-library -O -target $arch-apple-macos13.0 mac/Tester.swift -o Tester-$arch
+          done
+          lipo -create Tester-arm64 Tester-x86_64 -output "$APP/Contents/MacOS/Tester"
+          python3 -m venv /tmp/v && /tmp/v/bin/pip install -q --only-binary :all: numpy opencv-python-headless pillow
+          (cd sand && /tmp/v/bin/python -c "
+          import logo
+          logo.icon(logo.draw(False), 1024, 0.1).save('/tmp/icon.png')")
+          for s in 16 32 128 256 512; do
+            sips -z $s $s /tmp/icon.png --out Icon.iconset/icon_${s}x$s.png > /dev/null
+            sips -z $((s*2)) $((s*2)) /tmp/icon.png --out Icon.iconset/icon_${s}x$s@2x.png > /dev/null
+          done
+          iconutil -c icns Icon.iconset -o "$APP/Contents/Resources/Icon.icns"
+          cp mac/Info.plist "$APP/Contents/"
+          codesign --force --sign - "$APP" && codesign --verify --strict "$APP"
+          ditto -ck --keepParent "$APP" out/Sandgram-Test-Mac.zip
+      - name: Try
+        if: always()
+        run: |
+          sw_vers; uname -m; ls /Library/Apple/usr/libexec/oah || softwareupdate --install-rosetta --agree-to-license
+          "Sandgram Test.app/Contents/MacOS/Tester" --start > out/app.txt 2>&1 &
+          HOMEDIR="$HOME/Library/Application Support/Sandgram Test"
+          for i in $(seq 1 24); do
+            sleep 10
+            screencapture -x out/$(printf %02d $i).png || true
+            pgrep -fl Sandgram.exe && { F=$((F+1)); [ "$F" -ge 7 ] && break; } || true
+          done
+          ps aux | grep -i "sandgram.exe\|wineserver" | grep -v grep | cut -c1-150 || true
+          cp "$HOMEDIR/log.txt" out/log.txt || true; tail -40 out/log.txt || true
+          du -sh "$HOMEDIR"/* || true
+      - name: Keep
+        if: always()
+        run: |
+          cd out && git init -q -b tester && git add . && git -c user.name=ci -c user.email=ci@example.com commit -qm "Sandgram Test"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" tester
