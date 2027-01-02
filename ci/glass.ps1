@@ -64,7 +64,10 @@ function Place($q) { [void][W]::MoveWindow($q.MainWindowHandle, $ox, $oy, 1000, 
 
 Start-Process $Exe -ArgumentList '-workdir', "$env:RUNNER_TEMP\sgglass\"
 $p = Find; Place $p; Start-Sleep 6
-$film = Start-Process $ff -NoNewWindow -PassThru -ArgumentList '-y', '-loglevel', 'error', '-f', 'gdigrab', '-framerate', '30', '-draw_mouse', '1', '-i', 'desktop', '-t', '110', '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '12', '-pix_fmt', 'yuv420p', (Join-Path $Out 'glass.mp4')
+$film = Start-Process $ff -NoNewWindow -PassThru -ArgumentList '-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'ddagrab=framerate=30:draw_mouse=1,hwdownload,format=bgra', '-t', '110', '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '12', '-pix_fmt', 'yuv420p', (Join-Path $Out 'glass.mp4')
+Start-Sleep 2
+"capture: $(if ($film.HasExited) { 'gdigrab' } else { 'ddagrab' })" | Tee-Object (Join-Path $Out 'capture.txt')
+if ($film.HasExited) { $film = Start-Process $ff -NoNewWindow -PassThru -ArgumentList '-y', '-loglevel', 'error', '-f', 'gdigrab', '-framerate', '30', '-draw_mouse', '1', '-i', 'desktop', '-t', '110', '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '12', '-pix_fmt', 'yuv420p', (Join-Path $Out 'glass.mp4') }
 $clock = [System.Diagnostics.Stopwatch]::StartNew()
 Start-Sleep 2
 Mark 'usual'; Start-Sleep 2
