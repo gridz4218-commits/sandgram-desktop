@@ -1,0 +1,23 @@
+name: Film of the glass
+on:
+  workflow_dispatch:
+    inputs:
+      version: { type: string, required: true, description: "Released version, like 0.18" }
+permissions: { contents: write }
+jobs:
+  film:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env: { GH_TOKEN: "${{ github.token }}", VERSION: "${{ inputs.version }}" }
+    steps:
+      - uses: actions/checkout@v7
+      - shell: bash
+        run: |
+          [[ "$VERSION" =~ ^[0-9.]+$ ]]
+          gh release download "v$VERSION" -p "Sandgram-Windows-v$VERSION.zip" -O app.zip && mkdir app && unzip -q app.zip -d app
+      - shell: pwsh
+        run: ci/glass.ps1 -Exe "$PWD\app\Sandgram.exe" -Out "$PWD\film"
+      - shell: bash
+        run: |
+          cd film && git init -q -b film && git add . && git -c user.name=ci -c user.email=ci@example.com commit -qm "Film of the glass"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" film
