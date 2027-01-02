@@ -240,7 +240,7 @@ final class Model: ObservableObject {
 
     /// What the client does not find in Wine.
     private func fix() async throws {
-        let done = prefix.appendingPathComponent("sandgram-fixed-2")
+        let done = prefix.appendingPathComponent("sandgram-fixed-3")
         if files.fileExists(atPath: done.path) { return }
         text = "Настраиваю Windows-окружение…"
         let packed = home.appendingPathComponent("mscms.dll.gz")
@@ -257,6 +257,12 @@ final class Model: ObservableObject {
             try await run(wine.path, ["reg", "add", "HKCU\\Software\\Wine\\Mac Driver", "/v", "RetinaMode", "/d", "n", "/f"], windows) == 0,
             try await run(wine.path, ["reg", "add", "HKCU\\Control Panel\\Desktop", "/v", "LogPixels", "/t", "REG_DWORD", "/d", "96", "/f"], windows) == 0
         else { throw Failure(text: "Windows-окружение не настроилось") }
+        // Without Direct3D the window goes straight to the screen, it is three
+        // to seven times less work in Wine.
+        for name in ["d3d11", "d3d12", "d3d10core", "d3d9", "opengl32"] {
+            try await run(wine.path, ["reg", "add", "HKCU\\Software\\Wine\\DllOverrides", "/v", name, "/d", "", "/f"], windows)
+        }
+        try await run(wine.path, ["reg", "add", "HKCU\\Software\\woyd\\Sandgram", "/v", "weak", "/d", "true", "/f"], windows)
         files.createFile(atPath: done.path, contents: nil)
     }
 
